@@ -15,12 +15,16 @@ class ClientAgencyConfig
   # 'ninety_days'/'six_months' to see other places you will need to customize.
   VALID_PAY_INCOME_DAYS = [ 90, 182 ]
 
-  # How long a hydrated agency stays cached before it is reloaded from the
-  # database. Bounds how stale a config can be: changes made to partner_configs
-  # while the app is running are picked up within this window without a restart.
-  # In development the effective TTL is 0 so edits show up immediately (see
-  # #cache_ttl_seconds).
+  # Config cache for partners - changes in an environment will be picked up within this timeframe
   CACHE_TTL_SECONDS = 10.minutes.to_i
+
+  # known ids list that helps prevent scanners from continually pinging the database
+  # while working through a wordlist
+  # Keep this value and the note in lib/tasks/partner_config.rake in sync.
+  KNOWN_KEYS_TTL_SECONDS = 60
+
+  # Returned while the schema isn't ready (see #known_keys); never cached.
+  NO_KNOWN_KEYS = { partner_ids: Set.new.freeze, domains: {}.freeze }.freeze
 
   def self.instance
     @instance ||= new(Rails.env.development? || Rails.env.test?)
@@ -43,10 +47,10 @@ class ClientAgencyConfig
     # Configs are loaded lazily, per-agency, the first time each one is requested
     # (see #[]). Nothing is loaded at boot. Each cache holds timestamped entries
     # that expire after CACHE_TTL_SECONDS so DB changes are picked up at runtime.
-    # @agencies caches hydrated agencies by partner_id; @domain_index caches
-    # resolved domain => partner_id lookups.
+    # @agencies caches hydrated agencies by partner_id.
+    # @known_keys is a snapshot that helps prevent un-needed database hits
     @agencies = {}
-    @domain_index = {}
+    @known_keys = nil
   end
 
   # Lazily loads and caches a single agency by partner_id, based on the
@@ -57,13 +61,14 @@ class ClientAgencyConfig
   #
   # Returns nil when the partner does not exist, is not active in this
   # environment, or fails hard validation (in which case a warning is logged so a
-  # single broken partner can't crash the request). Misses are not cached.
+  # single broken partner can't crash the request). Ids that are not in the
+  # known-keys snapshot are rejected without querying the database.
   def [](client_agency_id)
     return nil if client_agency_id.blank?
 
     entry = @agencies[client_agency_id]
     return entry[:agency] if entry && fresh?(entry)
-    return nil unless db_ready?
+    return nil unless known_keys[:partner_ids].include?(client_agency_id.to_s)
 
     config = PartnerConfig.find_by(partner_id: client_agency_id)
     unless config && active_in_current_environment?(config)
@@ -73,7 +78,7 @@ class ClientAgencyConfig
 
     agency = build_agency(config)
     if agency.nil?
-      @agencies.delete(client_agency_id)
+      @agencies[client_agency_id] = { agency: nil, loaded_at: now, ttl: known_keys_ttl_seconds }
       return nil
     end
 
@@ -82,27 +87,13 @@ class ClientAgencyConfig
   end
 
   # Resolves an agency by its configured subdomain/host slug (e.g. "pa" or
-  # "pa.example.com"). A single indexed lookup (cached with the same TTL as #[]),
-  # then delegates to #[] for hydration.
+  # "pa.example.com") using the known-keys snapshot, then delegates to #[] for
+  # hydration. Unknown domains never reach the database.
   def find_by_domain(domain)
     return nil if domain.blank?
-    return nil unless db_ready?
 
-    entry = @domain_index[domain]
-    if entry && fresh?(entry)
-      partner_id = entry[:partner_id]
-    else
-      config = PartnerConfig.find_by(domain: domain)
-      unless config && active_in_current_environment?(config)
-        @domain_index.delete(domain)
-        return nil
-      end
-
-      partner_id = config.partner_id
-      @domain_index[domain] = { partner_id: partner_id, loaded_at: now }
-    end
-
-    self[partner_id]
+    partner_id = known_keys[:domains][domain.to_s]
+    partner_id && self[partner_id]
   end
 
   def client_agency_ids
@@ -122,10 +113,27 @@ class ClientAgencyConfig
 
   private
 
-  # A cache entry is fresh until it is older than the TTL, after which the next
-  # lookup reloads it from the database.
-  def fresh?(entry)
-    now - entry[:loaded_at] < cache_ttl_seconds
+  # A cache entry is fresh until it is older than its TTL (the entry's own :ttl
+  # if it has one, else the agency cache TTL), after which the next lookup
+  # reloads it from the database.
+  def fresh?(entry, ttl = entry[:ttl] || cache_ttl_seconds)
+    now - entry[:loaded_at] < ttl
+  end
+
+  # freeze a snapshot of valid partners so that unknown domains don't do a db query
+  def known_keys
+    snapshot = @known_keys
+    return snapshot if snapshot && fresh?(snapshot, known_keys_ttl_seconds)
+    return NO_KNOWN_KEYS unless db_ready?
+
+    configs = PartnerConfig.select(:partner_id, :domain, :active_demo, :active_prod)
+      .select { |config| active_in_current_environment?(config) }
+
+    @known_keys = {
+      partner_ids: configs.map(&:partner_id).to_set.freeze,
+      domains: configs.filter_map { |c| [ c.domain, c.partner_id ] if c.domain.present? }.to_h.freeze,
+      loaded_at: now
+    }.freeze
   end
 
   # Effective cache TTL. In development it is 0 so every lookup reloads from the
@@ -133,6 +141,13 @@ class ClientAgencyConfig
   # CACHE_TTL_SECONDS.
   def cache_ttl_seconds
     Rails.env.development? ? 0 : CACHE_TTL_SECONDS
+  end
+
+  # Effective known-keys TTL. Zero in development for the same reason as
+  # #cache_ttl_seconds: a partner added locally should be routable on the very
+  # next request rather than a minute later.
+  def known_keys_ttl_seconds
+    Rails.env.development? ? 0 : KNOWN_KEYS_TTL_SECONDS
   end
 
   # Monotonic clock (seconds) so cache expiry is unaffected by wall-clock changes.
@@ -247,6 +262,13 @@ class ClientAgencyConfig
   class ClientAgency
     TransmissionMethodEntry = Struct.new(:method, :configuration, keyword_init: true)
 
+    # One applicant attribute as it is asked for in a particular context.
+    AttributeUsage = Struct.new(:name, :required, keyword_init: true) do
+      def required?
+        !!required
+      end
+    end
+
     attr_reader(*%i[
       id
       agency_name
@@ -263,19 +285,22 @@ class ClientAgencyConfig
       pay_income_days
       pinwheel_api_token
       pinwheel_environment
-      pilot_ended
       argyle_environment
       staff_portal_enabled
       sso
       transmission_methods
       weekly_report
       applicant_attributes
-      generic_links_disabled
+      attribute_usages
+      generic_links_enabled
+      invitation_links_enabled
       report_customization_show_earnings_list
       require_applicant_information_on_invitation
       include_invitation_details_on_weekly_report
       include_paystubs
       encourage_link_sharing
+      allow_user_comment
+      allow_outside_jobs
       state_name
       partner_identifier_name
     ])
@@ -293,7 +318,6 @@ class ClientAgencyConfig
       @invitation_valid_days = partner_config.invitation_valid_days_default
       @logo_path = partner_config.logo_path
       @pay_income_days = { w2: partner_config.pay_income_days_w2, gig: partner_config.pay_income_days_gig }
-      @pilot_ended = partner_config.pilot_ended
       @argyle_environment = partner_config.argyle_environment || "sandbox"
 
       @transmission_methods = partner_config.partner_transmission_methods.map do |ptm|
@@ -306,7 +330,7 @@ class ClientAgencyConfig
 
       @transmission_methods.each do |entry|
         method_type = entry.method.to_sym
-        next unless TransmissionFilename::EXTENSIONS.key?(method_type)
+        next unless TransmissionFilename.file_method?(method_type)
         # remote_directory_for validates that path_prefix is valid for method_type
         TransmissionFilename.remote_directory_for(
           method_type: method_type,
@@ -327,15 +351,26 @@ class ClientAgencyConfig
         h[attr.name] = attr
       end.with_indifferent_access
 
+      # get back the partner attributes necessary for the context, in order as defined.
+      @attribute_usages = PartnerAttributeUsage::CONTEXTS.index_with { [] }
+      partner_config.partner_attribute_usages.ordered.each do |usage|
+        next unless @applicant_attributes.key?(usage.name)
+        next unless @attribute_usages.key?(usage.context)
+
+        @attribute_usages[usage.context] << AttributeUsage.new(name: usage.name, required: usage.required)
+      end
+
       @report_customization_show_earnings_list = partner_config.report_customization_show_earnings_list
-      @generic_links_disabled = !partner_config.generic_links_enabled
+      @generic_links_enabled = partner_config.generic_links_enabled
       @invitation_links_enabled = partner_config.invitation_links_enabled
       @include_full_ssn = partner_config.include_full_ssn
       @include_direct_deposit_last_4 = partner_config.include_direct_deposit_last_4
       @encourage_link_sharing = partner_config.encourage_link_sharing
+      @allow_user_comment = partner_config.allow_user_comment
+      @allow_outside_jobs = partner_config.allow_outside_jobs
 
 
-      @require_applicant_information_on_invitation = partner_config.partner_application_attributes.exists?(required: true)
+      @require_applicant_information_on_invitation = @attribute_usages[PartnerAttributeUsage::INVITATION].any?(&:required?)
       @include_invitation_details_on_weekly_report = partner_config.respond_to?(:include_invitation_details_on_weekly_report) &&
         partner_config.include_invitation_details_on_weekly_report
       @include_paystubs = partner_config.respond_to?(:include_paystubs) &&
@@ -350,6 +385,60 @@ class ClientAgencyConfig
       raise ArgumentError.new("Client Agency #{@id} invalid value for pay_income_days.gig") unless VALID_PAY_INCOME_DAYS.include?(@pay_income_days[:gig])
       raise ArgumentError.new("Client Agency #{@id} missing required attribute `partner_identifier_name`") if @partner_identifier_name.blank?
       raise ArgumentError.new("Client Agency #{@id} must have at least one transmission method configured") if @transmission_methods.empty?
+    end
+
+    def generic_flow_available?
+      !!generic_links_enabled
+    end
+
+    def invitation_flow_available?
+      !!invitation_links_enabled
+    end
+
+    # The attributes this partner asks for in `context`, in configured order.
+    def attributes_for(context)
+      attribute_usages.fetch(context.to_s, [])
+    end
+
+    def attribute_names_for(context)
+      attributes_for(context).map(&:name)
+    end
+
+    def required_attributes_for(context)
+      attributes_for(context).select(&:required?).map(&:name)
+    end
+
+    def required_for?(context, name)
+      required_attributes_for(context).include?(name.to_s)
+    end
+
+    # the things that are client-provided info. attributes that are from 'invitation' are not applicant provided
+    def applicant_supplied_attribute_names
+      attribute_names_for(PartnerAttributeUsage::LANDING_PAGE) |
+        attribute_names_for(PartnerAttributeUsage::APPLICANT_INPUT_PAGE)
+    end
+
+    # Whether this partner can collect any client-provided information: comments,
+    # the other-jobs answer, or attributes the applicant enters themselves. Drives
+    # the "client-provided information" footnote on the income report.
+    def collects_client_provided_information?
+      allow_user_comment || allow_outside_jobs || applicant_supplied_attribute_names.any?
+    end
+
+    # goes into useful report validator - these are the itmes that need values before it can submit
+    def required_for_submit_attributes
+      applicant_attributes.select { |_name, attr| attr.required_for_submit }.keys
+    end
+
+    # attributes that can be prefilled from payroll aggregator response model
+    def prefillable_attributes
+      applicant_attributes.each_with_object({}) do |(name, attr), h|
+        h[name] = attr.source_field if attr.source_field.present?
+      end
+    end
+
+    def validation_regex_for(name)
+      applicant_attributes[name]&.validation_regex.presence
     end
 
     # Returns true if this agency has the given transmission method configured.

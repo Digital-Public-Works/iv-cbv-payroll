@@ -69,5 +69,71 @@ RSpec.describe Aggregators::Sdk::MockArgyleService do
         expect(docs.size).to eq(1)
       end
     end
+
+    it "accepts the document date window that PaystubsPdfService passes" do
+      docs = service("paystubs_some_images").fetch_payroll_documents_api(
+        account: ARAMARK,
+        from_available_date: "2025-01-01",
+        to_available_date: "2025-03-31"
+      )["results"]
+      expect(docs.size).to eq(1)
+    end
+  end
+
+  describe "method signatures" do
+    it "accepts every keyword argument that the real ArgyleService accepts" do
+      real = Aggregators::Sdk::ArgyleService
+      keywords = ->(method) { method.parameters.filter_map { |type, name| name if %i[key keyreq].include?(type) } }
+
+      shared_methods = described_class.public_instance_methods(false) & real.public_instance_methods(false)
+      missing = shared_methods.to_h do |name|
+        [ name, keywords.(real.instance_method(name)) - keywords.(described_class.instance_method(name)) ]
+      end.reject { |_name, keys| keys.empty? }
+
+      expect(missing).to be_empty
+    end
+  end
+
+  describe "simulated latency" do
+    def service_with_scale(scale)
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with("MOCK_ARGYLE_LATENCY_SCALE").and_return(scale)
+      described_class.new(:mock).tap { |svc| allow(svc).to receive(:sleep) }
+    end
+
+    it "does not sleep when MOCK_ARGYLE_LATENCY_SCALE is unset" do
+      svc = service_with_scale(nil)
+      svc.fetch_paystubs_api(account: "x")
+      expect(svc).not_to have_received(:sleep)
+    end
+
+    it "does not sleep when the scale is 0 or negative" do
+      %w[0 -1].each do |scale|
+        svc = service_with_scale(scale)
+        svc.fetch_identities_api
+        expect(svc).not_to have_received(:sleep)
+      end
+    end
+
+    it "sleeps for the call's typical time times the scale, then returns the fixture" do
+      svc = service_with_scale("2")
+      expect(svc.fetch_accounts_api).to eq(described_class.new(:mock).fetch_accounts_api)
+      expect(svc).to have_received(:sleep).with(0.18)
+
+      svc.employer_search("acme")
+      expect(svc).to have_received(:sleep).with(0.41)
+    end
+
+    it "passes positional and keyword arguments through unchanged" do
+      svc = service_with_scale("1")
+      expect(svc.fetch_paystubs_api(account: "x", limit: 5)).to eq(described_class.new(:mock).fetch_paystubs_api(account: "x", limit: 5))
+      expect(svc.employer_search("acme", %w[healthy])).to eq(described_class.new(:mock).employer_search("acme", %w[healthy]))
+    end
+
+    it "does not delay webhook-subscription management" do
+      svc = service_with_scale("1")
+      svc.get_webhook_subscriptions
+      expect(svc).not_to have_received(:sleep)
+    end
   end
 end
