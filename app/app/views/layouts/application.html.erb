@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
+    <%= new_relic_browser_timing_header %>
     <% if @cbv_flow&.id %>
       <meta name="cbv-flow-id" content="<%= @cbv_flow.id %>">
       <% unless params[:token].present? %>
