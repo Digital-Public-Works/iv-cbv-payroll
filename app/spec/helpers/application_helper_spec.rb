@@ -1,6 +1,34 @@
 require "rails_helper"
 
 RSpec.describe ApplicationHelper do
+  describe "#new_relic_browser_timing_header" do
+    let(:nonce) { "abc123" }
+    let(:nr_snippet) do
+      %(\n<script type="text/javascript" nonce="#{nonce}">window.NREUM||(NREUM={});NREUM.info={}</script>) +
+        %(\n<script type="text/javascript" nonce="#{nonce}">/* loader */</script>)
+    end
+
+    before do
+      allow(helper).to receive(:content_security_policy_nonce).and_return(nonce)
+    end
+
+    it "passes the CSP nonce and marks every script so Turbo won't re-run it" do
+      allow(NewRelic::Agent).to receive(:browser_timing_header).with(nonce).and_return(nr_snippet)
+
+      html = helper.new_relic_browser_timing_header
+
+      expect(html.scan("<script").size).to eq(2)
+      expect(html.scan('<script data-turbo-eval="false" type="text/javascript" nonce="abc123">').size).to eq(2)
+      expect(html).to be_html_safe
+    end
+
+    it "renders nothing when the agent returns no snippet" do
+      allow(NewRelic::Agent).to receive(:browser_timing_header).and_return("")
+
+      expect(helper.new_relic_browser_timing_header).to eq("")
+    end
+  end
+
   describe "#agency_translation" do
     let(:current_agency) { ClientAgencyConfig.instance["sandbox"] }
     let(:available_translations) { <<~YAML }
@@ -236,6 +264,70 @@ RSpec.describe ApplicationHelper do
 
       it "returns true" do
         expect(helper.encourage_link_sharing?).to be true
+      end
+    end
+  end
+
+  describe "#allow_user_comment?" do
+    before do
+      without_partial_double_verification do
+        allow(helper).to receive(:current_agency).and_return(current_agency)
+      end
+    end
+
+    context "when the agency allows user comments" do
+      let(:current_agency) { instance_double(ClientAgencyConfig::ClientAgency, allow_user_comment: true) }
+
+      it "returns true" do
+        expect(helper.allow_user_comment?).to be true
+      end
+    end
+
+    context "when the agency does not allow user comments" do
+      let(:current_agency) { instance_double(ClientAgencyConfig::ClientAgency, allow_user_comment: false) }
+
+      it "returns false" do
+        expect(helper.allow_user_comment?).to be false
+      end
+    end
+
+    context "when there is no current agency" do
+      let(:current_agency) { nil }
+
+      it "returns true" do
+        expect(helper.allow_user_comment?).to be true
+      end
+    end
+  end
+
+  describe "#allow_outside_jobs?" do
+    before do
+      without_partial_double_verification do
+        allow(helper).to receive(:current_agency).and_return(current_agency)
+      end
+    end
+
+    context "when the agency asks about outside jobs" do
+      let(:current_agency) { instance_double(ClientAgencyConfig::ClientAgency, allow_outside_jobs: true) }
+
+      it "returns true" do
+        expect(helper.allow_outside_jobs?).to be true
+      end
+    end
+
+    context "when the agency does not ask about outside jobs" do
+      let(:current_agency) { instance_double(ClientAgencyConfig::ClientAgency, allow_outside_jobs: false) }
+
+      it "returns false" do
+        expect(helper.allow_outside_jobs?).to be false
+      end
+    end
+
+    context "when there is no current agency" do
+      let(:current_agency) { nil }
+
+      it "returns true" do
+        expect(helper.allow_outside_jobs?).to be true
       end
     end
   end

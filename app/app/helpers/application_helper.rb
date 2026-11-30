@@ -1,4 +1,15 @@
 module ApplicationHelper
+  # render browser snippet, auto-instrument is turned off to reduce noise
+  def new_relic_browser_timing_header
+    return "" unless defined?(NewRelic::Agent)
+
+    snippet = NewRelic::Agent.browser_timing_header(content_security_policy_nonce).to_s
+    return "" if snippet.blank?
+
+    # The snippet is two <script> tags (NREUM config + loader); mark both.
+    snippet.gsub("<script", '<script data-turbo-eval="false"').html_safe
+  end
+
   def current_agency?(client_agency_id)
     return false if current_agency.nil?
 
@@ -114,6 +125,18 @@ module ApplicationHelper
   # is no current agency (e.g. the partner was deactivated mid-flow).
   def encourage_link_sharing?
     current_agency.nil? || current_agency.encourage_link_sharing
+  end
+
+  # Whether the applicant can add comments about each job. Defaults to true when
+  # there is no current agency.
+  def allow_user_comment?
+    current_agency.nil? || current_agency.allow_user_comment
+  end
+
+  # Whether to ask about jobs the applicant will verify outside Verify My Income.
+  # Defaults to true when there is no current agency.
+  def allow_outside_jobs?
+    current_agency.nil? || current_agency.allow_outside_jobs
   end
 
   # A visually-hidden span used to add descriptive context to an otherwise
