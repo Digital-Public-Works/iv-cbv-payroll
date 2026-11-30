@@ -27,7 +27,7 @@ class CspReportsController < ApplicationController
     directive = directive_name(report)
 
     if (reason = ignore_reason(report, directive))
-      Rails.logger.info("[CSP Violation ignored: #{reason}] #{report['violated-directive']} - blocked: #{report['blocked-uri']}")
+      Rails.logger.debug("[CSP Violation ignored: #{reason}] #{report['violated-directive']} - blocked: #{report['blocked-uri']}")
       return head :no_content
     end
 
