@@ -1,1 +1,10 @@
-pg8000
+# These pins mirror the dependencies already vendored inside role_manager.zip,
+# which Terraform uploads verbatim (see role-manager.tf). Nothing installs from
+# this file at deploy time — it exists so the repository dependency graph, and
+# therefore Dependabot security alerts, can see what the Lambda actually ships.
+
+pg8000==1.31.5
+scramp==1.4.6
+asn1crypto==1.5.1
+python-dateutil==2.9.0.post0
+six==1.17.0

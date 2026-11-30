@@ -1,6 +1,10 @@
 class Api::LoadTestSessionsController < ApplicationController
   include NonProductionAccessible
 
+  # Marks every flow this endpoint creates so `load_test:cleanup_sessions` can
+  # delete exactly these (and analytics events from them are easy to filter).
+  LOAD_TEST_DEVICE_ID = "load-test"
+
   skip_forgery_protection
 
   # Only allow in non-production environments (development/test/demo)
@@ -35,6 +39,7 @@ class Api::LoadTestSessionsController < ApplicationController
       cbv_flow_id: cbv_flow.id,
       account_id: account_ids.first,
       account_ids: account_ids,
+      argyle_user_id: cbv_flow.argyle_user_id,
       fixture_user: params[:fixture_user],
       client_agency_id: client_agency_id,
       scenario: scenario,
@@ -51,7 +56,9 @@ class Api::LoadTestSessionsController < ApplicationController
   # mock service then returns each account's data. Falls back to Bob's single
   # hard-coded id so existing single-account load tests are unchanged.
   def argyle_account_ids
-    fixture_user = params[:fixture_user].presence
+    # File.basename strips any directory or absolute-path components so a
+    # crafted fixture_user cannot escape the fixtures directory.
+    fixture_user = params[:fixture_user].presence&.then { |u| File.basename(u) }
     return [ argyle_account_id ] unless fixture_user
 
     accounts_path = Rails.root.join("spec", "support", "fixtures", "argyle", fixture_user, "request_accounts.json")
@@ -68,6 +75,12 @@ class Api::LoadTestSessionsController < ApplicationController
     "019571bc-2f60-3955-d972-dbadfe0913a8"
   end
 
+  # Webhooks find their flow by argyle_user_id, so each flow gets a unique one.
+  # The k6 webhook scenario sends signed Argyle webhooks for it.
+  def load_test_argyle_user_id
+    "load-test-#{SecureRandom.uuid}"
+  end
+
   def ensure_non_production_environment
     unless is_not_production?
       render json: { error: "This endpoint is only available in non-production environments" }, status: :forbidden
@@ -79,7 +92,12 @@ class Api::LoadTestSessionsController < ApplicationController
     cbv_flow = CbvFlow.create!(
       client_agency_id: client_agency_id,
       cbv_applicant: cbv_applicant,
-      consented_to_authorized_use_at: Time.current
+      consented_to_authorized_use_at: Time.current,
+      # A synced flow has passed the applicant-information step; without this
+      # the summary page redirects to /cbv/applicant_information.
+      applicant_information_completed_at: Time.current,
+      device_id: LOAD_TEST_DEVICE_ID,
+      argyle_user_id: load_test_argyle_user_id
     )
 
     account_ids = argyle_account_ids
@@ -90,7 +108,8 @@ class Api::LoadTestSessionsController < ApplicationController
         cbv_flow: cbv_flow,
         aggregator_account_id: account_id,
         supported_jobs: %w[accounts income paystubs employment identity],
-        synchronization_status: :succeeded
+        synchronization_status: :succeeded,
+        report_status: :useful
       )
 
       # Create successful webhook events matching Argyle's actual event names
@@ -116,7 +135,9 @@ class Api::LoadTestSessionsController < ApplicationController
     cbv_flow = CbvFlow.create!(
       client_agency_id: client_agency_id,
       cbv_applicant: cbv_applicant,
-      consented_to_authorized_use_at: Time.current
+      consented_to_authorized_use_at: Time.current,
+      device_id: LOAD_TEST_DEVICE_ID,
+      argyle_user_id: load_test_argyle_user_id
     )
 
     # Create pending payroll account
@@ -142,7 +163,9 @@ class Api::LoadTestSessionsController < ApplicationController
     cbv_flow = CbvFlow.create!(
       client_agency_id: client_agency_id,
       cbv_applicant: cbv_applicant,
-      consented_to_authorized_use_at: Time.current
+      consented_to_authorized_use_at: Time.current,
+      device_id: LOAD_TEST_DEVICE_ID,
+      argyle_user_id: load_test_argyle_user_id
     )
 
     # Create failed payroll account
@@ -150,7 +173,8 @@ class Api::LoadTestSessionsController < ApplicationController
       cbv_flow: cbv_flow,
       aggregator_account_id: argyle_account_id,
       supported_jobs: %w[accounts income paystubs employment identity],
-      synchronization_status: :failed
+      synchronization_status: :failed,
+      report_status: :not_useful
     )
 
     # Create failed webhook events - paystubs job failed

@@ -169,40 +169,6 @@ RSpec.describe Cbv::SubmitsController do
     #         end
     #       end
     #     end
-
-    #     context "with la_ldh client agency" do
-    #       before do
-    #         cbv_flow.update!(client_agency_id: "la_ldh")
-    #       end
-    #       context "when rendering for a caseworker" do
-    #         it "shows the right client information fields" do
-    #           get :show, format: :pdf, params: {
-    #             is_caseworker: "true"
-    #           }
-
-    #           pdf_text = extract_pdf_text(response)
-
-    #           expect(pdf_text).to include("Client-provided information")
-    #           expect(pdf_text).to include("Medicaid case number")
-    #           expect(pdf_text).to include("Date of birth")
-    #           expect(pdf_text).to include("SSN")
-    #           expect(pdf_text).not_to include(I18n.t("cbv.submits.show.application_or_recertification_date"))
-    #         end
-    #       end
-
-    #       context "when rendering for a client" do
-    #         it "does not show the client information fields" do
-    #           get :show, format: :pdf
-
-    #           pdf_text = extract_pdf_text(response)
-
-    #           expect(pdf_text).to include("Client-provided information")
-    #           expect(pdf_text).to include("Medicaid case number")
-    #           expect(pdf_text).to include("Date of birth")
-    #           expect(pdf_text).not_to include("SSN")
-    #         end
-    #       end
-    #     end
     #   end
 
     #   context "when legal agreement checked" do
@@ -298,6 +264,123 @@ RSpec.describe Cbv::SubmitsController do
           expect(pdf_text).not_to include("Base Pay")
         end
 
+        # name is in custom_attributes, not on a database column
+        it "shows the applicant's name and case number in the client information" do
+          get :show, format: :pdf
+          pdf_text = extract_pdf_text(response)
+
+          expect(pdf_text).to include("Jane")
+          expect(pdf_text).to include("Sue")
+          expect(pdf_text).to include("Doe")
+          expect(pdf_text).to include("ABC1234")
+        end
+
+        it "shows the payroll account name on the applicant's PDF but not the SSN" do
+          get :show, format: :pdf
+          pdf_text = extract_pdf_text(response)
+
+          expect(pdf_text).to include("Client full name (linked to payroll account)")
+          expect(pdf_text).to include("Bob Jones")
+          expect(pdf_text).not_to include("XXX-XX-")
+        end
+
+        it "shows the payroll account name and SSN on the caseworker PDF" do
+          get :show, format: :pdf, params: { is_caseworker: "true" }
+          pdf_text = extract_pdf_text(response)
+
+          expect(pdf_text).to include("Client full name (linked to payroll account)")
+          expect(pdf_text).to include("Bob Jones")
+          expect(pdf_text).to include("XXX-XX-")
+        end
+
+        describe "client-provided footnote marker" do
+          let(:labels) { [] }
+
+          before do
+            allow(controller).to receive(:render_to_string).and_wrap_original do |original, *args, **kwargs|
+              html = original.call(*args, **kwargs)
+              labels.concat(Nokogiri::HTML(html).css("th, td").map { |cell| cell.inner_html.strip })
+              html
+            end
+          end
+
+          it "marks values the applicant entered" do
+            cbv_applicant.record_attribute_provenance([ :first_name ])
+            cbv_applicant.save!
+
+            get :show, format: :pdf
+
+            expect(labels).to include("First name<sup>1</sup>")
+          end
+
+          it "does not mark values prefilled from the payroll provider" do
+            cbv_applicant.record_attribute_provenance([ :first_name ], source: CbvApplicant::PAYROLL_PROVIDER_SOURCE)
+            cbv_applicant.save!
+
+            get :show, format: :pdf
+
+            expect(labels).to include("First name")
+            expect(labels).not_to include("First name<sup>1</sup>")
+          end
+        end
+
+        it "asks about other jobs and explains the client-provided footnote" do
+          get :show, format: :pdf
+          pdf_text = extract_pdf_text(response)
+
+          expect(pdf_text).to include("Does the client have additional jobs they will verify separately?")
+          expect(pdf_text).to include(I18n.t("cbv.submits.show.pdf.caseworker.client_provided_information"))
+        end
+
+        context "when the partner does not ask about outside jobs" do
+          before do
+            stub_client_agency_config_value("sandbox", "allow_outside_jobs", false)
+          end
+
+          it "leaves out the other jobs row but keeps the rest of the client information" do
+            get :show, format: :pdf
+            pdf_text = extract_pdf_text(response)
+
+            expect(pdf_text).not_to include("additional jobs they will verify separately")
+            expect(pdf_text).to include(I18n.t("cbv.submits.show.pdf.shared.client_information"))
+          end
+        end
+
+        context "when the partner collects no client-provided information" do
+          before do
+            stub_client_agency_config_value("sandbox", "allow_outside_jobs", false)
+            stub_client_agency_config_value("sandbox", "allow_user_comment", false)
+            stub_client_agency_config_value("sandbox", "applicant_supplied_attribute_names", [])
+          end
+
+          it "leaves out the empty client information table and the footnote" do
+            get :show, format: :pdf
+            pdf_text = extract_pdf_text(response)
+
+            expect(pdf_text).not_to include(I18n.t("cbv.submits.show.pdf.shared.client_information"))
+            expect(pdf_text).not_to include(I18n.t("cbv.submits.show.pdf.caseworker.client_provided_information"))
+            expect(pdf_text).to include(I18n.t("cbv.submits.show.pdf.shared.report_details"))
+          end
+
+          # The table is hidden by whether it has rows, not by the partner's
+          # settings, so the caseworker's partner identifier still shows.
+          context "when the caseworker report has a partner identifier" do
+            before do
+              allow(ClientAgency::ReportFields).to receive(:caseworker_specific_fields)
+                .and_return([ [ ".pdf.caseworker.case_number", "ABC1234" ] ])
+            end
+
+            it "keeps the client information table for the caseworker" do
+              get :show, format: :pdf, params: { is_caseworker: "true" }
+              pdf_text = extract_pdf_text(response)
+
+              expect(pdf_text).to include(I18n.t("cbv.submits.show.pdf.shared.client_information"))
+              expect(pdf_text).to include("ABC1234")
+              expect(pdf_text).not_to include(I18n.t("cbv.submits.show.pdf.caseworker.client_provided_information"))
+            end
+          end
+        end
+
         context "when the client has added a comment" do
           let(:cbv_flow) do
             create(:cbv_flow,
@@ -315,6 +398,18 @@ RSpec.describe Cbv::SubmitsController do
 
             expect(pdf_text).to include("Client Comments")
             expect(pdf_text).to include("My hours vary seasonally")
+          end
+
+          context "when the partner does not allow user comments" do
+            before { stub_client_agency_config_value("sandbox", "allow_user_comment", false) }
+
+            it "does not render the client comment block" do
+              get :show, format: :pdf
+              pdf_text = extract_pdf_text(response)
+
+              expect(pdf_text).not_to include("Client Comments")
+              expect(pdf_text).not_to include("My hours vary seasonally")
+            end
           end
         end
 
