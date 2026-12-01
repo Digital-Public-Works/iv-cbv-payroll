@@ -49,7 +49,8 @@ jobs:
         run: |
           echo "Deprovisioning A11y service layer (ECS, ALB, Cognito, etc.)..."
           echo "Note: RDS database, backups, logs, and SQS DLQ will be preserved."
-          terraform init -input=false -reconfigure -backend-config="a11y.s3.tfbackend"
+          # Terraform output is suppressed because this repository's logs are public (see bin/run-terraform-quietly).
+          "$GITHUB_WORKSPACE/bin/run-terraform-quietly" "Terraform init (app service, a11y)" terraform init -input=false -reconfigure -backend-config="a11y.s3.tfbackend"
 
           # Disable ALB deletion protection before destroy
           ALB_ARN=$(aws elbv2 describe-load-balancers --names app-a11y --region us-east-1 2>/dev/null | jq -r '.LoadBalancers[0].LoadBalancerArn // empty' || echo "")
@@ -75,7 +76,7 @@ jobs:
 
           # Note: image_tag must be provided even during destroy because service module
           # evaluates it in locals. The actual value doesn't matter since we're destroying.
-          terraform destroy -input=false -auto-approve \
+          "$GITHUB_WORKSPACE/bin/run-terraform-quietly" "Terraform destroy (app service, a11y)" terraform destroy -input=false -auto-approve \
             -var="environment_name=a11y" \
             -var="image_tag=deprovision"
           echo "A11y service deprovisioned successfully"

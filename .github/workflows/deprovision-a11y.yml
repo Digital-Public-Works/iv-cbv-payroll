@@ -36,6 +36,7 @@ jobs:
         run: |
           echo "Deprovisioning A11y service layer (ECS, ALB, Cognito, etc.)..."
           echo "Note: RDS database, backups, and logs will be preserved."
-          terraform init -input=false -reconfigure -backend-config="a11y.s3.tfbackend"
-          terraform destroy -input=false -auto-approve -var="environment_name=a11y"
+          # Output is suppressed because this repository's logs are public (see bin/run-terraform-quietly).
+          "$GITHUB_WORKSPACE/bin/run-terraform-quietly" "Terraform init (app service, a11y)" terraform init -input=false -no-color -reconfigure -backend-config="a11y.s3.tfbackend"
+          "$GITHUB_WORKSPACE/bin/run-terraform-quietly" "Terraform destroy (app service, a11y)" terraform destroy -input=false -no-color -auto-approve -var="environment_name=a11y"
           echo "A11y service deprovisioned successfully"

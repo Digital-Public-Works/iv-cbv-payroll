@@ -1,9 +1,24 @@
 name: Comment Terraform plans
 
+# This repository is public, so PR comments and Actions logs are world-readable.
+# The PR comment lists only resource addresses and actions (see
+# bin/summarize-terraform-plan); attribute values (ARNs, account IDs, policy
+# documents) are never written to a comment or the job log. To see the full
+# plan, run `terraform plan` locally with demo credentials.
+#
+# Policy gate: the job fails if the plan destroys or replaces a stateful
+# resource (RDS, S3, KMS, secrets, ...) unless the PR has the override label.
+
 on:
   pull_request:
+    # labeled/unlabeled re-run the gate when the override label is added or removed
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'infra/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   plan_comment:
@@ -15,23 +30,18 @@ jobs:
     env:
       APP_NAME: app
       ENVIRONMENT: demo
+      OVERRIDE_LABEL: terraform-allow-destroy
     strategy:
       matrix:
         include:
-          - terraform-cmd: |
-              terraform -chdir="infra/$APP_NAME/service" init -input=false -reconfigure -backend-config="$ENVIRONMENT.s3.tfbackend"
-              terraform -chdir="infra/$APP_NAME/service" plan -lock=false -var="environment_name=$ENVIRONMENT" -out .planfile
-            working-directory: infra/app/service
+          - module-dir: infra/app/service
+            plan-var: environment_name
             header: "📝 Terraform Plan: Service"
-          - terraform-cmd: |
-              terraform -chdir="infra/networks" init -input=false -reconfigure -backend-config="$ENVIRONMENT.s3.tfbackend"
-              terraform -chdir="infra/networks" plan -lock=false -var="network_name=$ENVIRONMENT" -out .planfile
-            working-directory: infra/networks
+          - module-dir: infra/networks
+            plan-var: network_name
             header: "📝 Terraform Plan: Network"
-          - terraform-cmd: |
-              terraform -chdir="infra/$APP_NAME/database" init -input=false -reconfigure -backend-config="$ENVIRONMENT.s3.tfbackend"
-              terraform -chdir="infra/$APP_NAME/database" plan -lock=false -var="environment_name=$ENVIRONMENT" -out .planfile
-            working-directory: infra/app/database
+          - module-dir: infra/app/database
+            plan-var: environment_name
             header: "📝 Terraform Plan: Database"
 
     steps:
@@ -47,14 +57,62 @@ jobs:
         app_name: app
         environment: demo
 
-    - name: Run Terraform plan
-      run: ${{ matrix.terraform-cmd }}
+    - name: Run Terraform plan (output suppressed)
+      env:
+        MODULE_DIR: ${{ matrix.module-dir }}
+        PLAN_VAR: ${{ matrix.plan-var }}
+      run: |
+        redact() {
+          sed -E 's/arn:aws[a-zA-Z-]*:[^[:space:]"()]*/<arn>/g; s/[0-9]{12}/<account-id>/g'
+        }
+        fail() {
+          echo "::error::terraform $1 failed in $MODULE_DIR. Output is suppressed because this repo is public; error headlines (redacted) follow. Run it locally for details."
+          grep -E '^(│ )?Error' "$RUNNER_TEMP/tf.log" | redact | head -20
+          exit 1
+        }
+        terraform -chdir="$MODULE_DIR" init -input=false -no-color -reconfigure -backend-config="$ENVIRONMENT.s3.tfbackend" > "$RUNNER_TEMP/tf.log" 2>&1 || fail init
+        terraform -chdir="$MODULE_DIR" plan -lock=false -input=false -no-color -var="$PLAN_VAR=$ENVIRONMENT" -out .planfile > "$RUNNER_TEMP/tf.log" 2>&1 || fail plan
+        rm -f "$RUNNER_TEMP/tf.log"
 
-    - name: Comment Terraform plan if changed
-      uses: borchero/terraform-plan-comment@v3
-      with:
-        token: ${{ github.token }}
-        working-directory: ${{ matrix.working-directory }}
-        planfile: .planfile
-        header: ${{ matrix.header }}
-        skip-empty: true
+    - name: Post plan summary comment
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MODULE_DIR: ${{ matrix.module-dir }}
+        HEADER: ${{ matrix.header }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        ALLOW_DESTROY: ${{ contains(github.event.pull_request.labels.*.name, env.OVERRIDE_LABEL) }}
+        GATE_FILE: ${{ runner.temp }}/stateful-destroys.txt
+      run: |
+        plan_json="$(terraform -chdir="$MODULE_DIR" show -json .planfile)"
+        total=$(jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length' <<< "$plan_json")
+
+        marker="<!-- terraform-plan-summary: $MODULE_DIR -->"
+        existing=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+          --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" | head -n1)
+
+        summary="$(./bin/summarize-terraform-plan <<< "$plan_json")"
+
+        # Match the old skip-empty behaviour: don't post a new comment when nothing changes.
+        if [ "$total" -eq 0 ] && [ -z "$existing" ]; then
+          exit 0
+        fi
+
+        body="$(printf '%s\n%s\n' "$marker" "$summary")"
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$existing" -f body="$body" > /dev/null
+        else
+          gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+        fi
+
+    - name: Policy gate - stateful resources must not be destroyed or replaced
+      env:
+        MODULE_DIR: ${{ matrix.module-dir }}
+        GATE_FILE: ${{ runner.temp }}/stateful-destroys.txt
+      run: |
+        if [ -s "$GATE_FILE" ]; then
+          echo "::error::The plan for $MODULE_DIR would destroy or replace stateful resources. Fix the change, or add the '$OVERRIDE_LABEL' label to the PR to accept the data loss."
+          sed 's/^/  - /' "$GATE_FILE"
+          exit 1
+        fi
+        echo "No stateful resources destroyed or replaced in $MODULE_DIR."

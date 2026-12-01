@@ -55,6 +55,13 @@ app_name="$1"
 environment="$2"
 command="$3"
 
+# don't print potentially sensitive stuff in the logs
+in_ci=false
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  in_ci=true
+  echo "::add-mask::$(aws sts get-caller-identity --no-cli-pager --query Account --output text)"
+fi
+
 echo "==============="
 echo "Running command"
 echo "==============="
@@ -63,7 +70,11 @@ echo "  app_name=${app_name}"
 echo "  environment=${environment}"
 echo "  command=${command}"
 echo "  environment_variables=${environment_variables:-}"
-echo "  task_role_arn=${task_role_arn:-}"
+if [[ "${in_ci}" == "true" ]]; then
+  echo "  task_role_arn=${task_role_arn:+(set; not logged in CI)}"
+else
+  echo "  task_role_arn=${task_role_arn:-}"
+fi
 echo
 
 # Initialize terraform and select workspace if specified
@@ -124,7 +135,11 @@ aws_args=(
   --overrides "${overrides}"
 )
 echo "::group::Running AWS CLI command"
-printf " ... %s\n" "${aws_args[@]}"
+if [[ "${in_ci}" == "true" ]]; then
+  echo "aws ecs run-task --cluster=${cluster_name} --task-definition=${task_definition_family} (other arguments not logged in CI)"
+else
+  printf " ... %s\n" "${aws_args[@]}"
+fi
 task_arn=$(aws --no-cli-pager "${aws_args[@]}" --query "tasks[0].taskArn" --output text)
 echo "::endgroup::"
 echo
@@ -144,7 +159,9 @@ log_stream="${log_stream_prefix}/${container_name}/${ecs_task_id}"
 # task that completes quickly can go from PENDING to STOPPED, causing the wait
 # command to error out.
 echo "Waiting for log stream to be created"
-echo "  task_arn=${task_arn}"
+if [[ "${in_ci}" != "true" ]]; then
+  echo "  task_arn=${task_arn}"
+fi
 echo "  task_id=${ecs_task_id}"
 echo "  log_stream=${log_stream}"
 
