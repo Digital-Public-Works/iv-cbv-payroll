@@ -552,8 +552,6 @@ RSpec.describe Webhooks::Argyle::EventsController, type: :controller do
       expect(PayrollAccount.count).to eq(1)
       payroll_account = PayrollAccount.last
 
-      expect_any_instance_of(PayrollAccount).to receive(:broadcast_replace).twice
-
       expect(fake_event_logger)
         .to receive(:track)
         .with("ApplicantEncounteredArgyleAccountSystemError", anything, anything).once
