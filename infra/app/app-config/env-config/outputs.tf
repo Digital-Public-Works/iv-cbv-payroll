@@ -26,17 +26,21 @@ output "service_config" {
     memory                           = var.service_memory
     desired_instance_count           = var.service_desired_instance_count
     shoryuken_desired_instance_count = var.shoryuken_desired_instance_count
+    max_instance_count               = var.service_max_instance_count
+    shoryuken_max_instance_count     = var.shoryuken_max_instance_count
+    scale_to_zero_idle_hours         = var.service_scale_to_zero_idle_hours
     enable_command_execution         = var.enable_command_execution
     additional_domains               = var.additional_domains
 
     extra_environment_variables = merge(
       local.default_extra_environment_variables,
+      local.admin_api_environment_variables,
       var.service_override_extra_environment_variables
     )
 
     ssm_environment_parameters = local.ssm_environment_variables
 
-    secrets = local.secrets
+    secrets = merge(local.secrets, local.admin_api_secrets)
 
     file_upload_jobs = {
       for job_name, job_config in local.file_upload_jobs :
@@ -64,4 +68,8 @@ output "storage_config" {
   value = {
     bucket_name = local.bucket_name
   }
+}
+
+output "admin_api_config" {
+  value = var.admin_api
 }

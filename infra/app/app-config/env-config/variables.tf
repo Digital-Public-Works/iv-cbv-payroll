@@ -104,6 +104,24 @@ variable "shoryuken_desired_instance_count" {
   default     = 1
 }
 
+variable "service_max_instance_count" {
+  type        = number
+  description = "Web autoscaling ceiling; service_desired_instance_count is the floor. Null leaves web autoscaling off."
+  default     = null
+}
+
+variable "shoryuken_max_instance_count" {
+  type        = number
+  description = "Worker autoscaling ceiling; shoryuken_desired_instance_count is the floor. Null leaves worker autoscaling off."
+  default     = null
+}
+
+variable "service_scale_to_zero_idle_hours" {
+  type        = number
+  description = "Scale web and worker to 0 tasks after this many hours with no CBV flows started or invitations created; a request to a user-facing path wakes them. Replaces autoscaling (capacity is 0 or 1). Null leaves it off."
+  default     = null
+}
+
 variable "service_memory" {
   type    = number
   default = 512
@@ -145,4 +163,27 @@ variable "enable_aws_backup" {
   description = "Whether to enable AWS Backup for the database."
   type        = bool
   default     = false
+}
+
+variable "admin_api" {
+  description = <<EOT
+    Turns on the partner-config admin API for the vmi-admin portal: the service
+    secret (SSM /service/<app>-<env>/admin-api-service-secret, created by hand
+    first), the settings write policy, and the private API gateway
+    (modules/admin-api-gateway). Null leaves the admin API off.
+
+    settings_writable: true in demo; false in prod (settings change only by promotion).
+    portal_task_role_arn: the portal's ECS task role (vmi-admin/infra/identity).
+    source_vpc_endpoint_id: null creates the execute-api endpoint in this VPC (prod,
+      the portal's VPC); set it to prod's endpoint id for demo.
+    invoker_external_id_param: cross-account only (demo): SSM parameter holding the
+      ExternalId the portal sends when it assumes the invoker role.
+  EOT
+  type = object({
+    settings_writable         = bool
+    portal_task_role_arn      = string
+    source_vpc_endpoint_id    = optional(string)
+    invoker_external_id_param = optional(string)
+  })
+  default = null
 }
