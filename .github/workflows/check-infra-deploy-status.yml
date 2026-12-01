@@ -5,10 +5,9 @@
 #
 # Which code each layer is compared against:
 # - app/service: the environment's release branch (release-demo, release-prod,
-#   release-a11y). Release deploys apply this layer from that branch, so changes
+#   release-a11y). Comparing to the release branch ensures that changes that are
 #   merged to main but not yet released are not reported as drift.
 # - Every other layer: the branch this workflow runs on (main when scheduled).
-#   Admins apply these layers from main.
 name: Check infra deploy status
 
 on:
