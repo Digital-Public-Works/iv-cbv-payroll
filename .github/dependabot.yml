@@ -16,7 +16,7 @@ updates:
       npm-minor-and-patch:
         update-types: [ "minor", "patch" ]
     ignore:
-      # Each entry below stops PRs that move a package to a new major version
+      # Entries with semver-major stop PRs that move a package to a new major version
       # (minor and patch updates still come). Delete an entry to get those PRs again.
       # vitest 5 (PR #733) changes test APIs; staying on 4.x for now.
       - dependency-name: "vitest"
@@ -24,6 +24,10 @@ updates:
       # postcss-cli 12 (PR #681): staying on 11.x for now.
       - dependency-name: "postcss-cli"
         update-types: [ "version-update:semver-major" ]
+      # USWDS 3.14 (PR #806) moves accordion icons to the left by default;
+      # the team is staying on 3.13.x for now. Delete to get 3.14+ PRs again.
+      - dependency-name: "@uswds/uswds"
+        versions: [ ">= 3.14.0" ]
 
   - package-ecosystem: "bundler"
     directory: "/app"
@@ -66,7 +70,9 @@ updates:
     ignore:
       - dependency-name: "python-dateutil"
         update-types: [ "version-update:semver-major" ]
+      # scramp 1.4.7+ requires Python >= 3.10, but the role_manager Lambda runs
+      # python3.9 (PF-799). Lift this once the runtime is upgraded.
       - dependency-name: "scramp"
-        versions: [ ">= 1.5.0" ]
+        versions: [ ">= 1.4.7" ]
       - dependency-name: "pg8000"
         versions: [ ">= 1.31.6" ]
