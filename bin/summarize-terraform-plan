@@ -1,0 +1,104 @@
+#!/bin/bash
+# shellcheck disable=SC2016 # backticks in printf formats are literal markdown
+# -----------------------------------------------------------------------------
+# Summarize a Terraform plan for a PR comment without exposing attribute values.
+#
+# It also enforces a policy gate: destroying or replacing a stateful resource
+# (databases, buckets, keys, secrets, queues, log groups, ...) fails unless
+# ALLOW_DESTROY=true (set by the workflow from a PR label).
+#
+# Reads `terraform show -json <planfile>` on stdin and writes markdown to stdout.
+#
+# Environment:
+#   HEADER          Comment heading, e.g. "📝 Terraform Plan: Service"
+#   ENVIRONMENT     Environment the plan was made against, e.g. "demo"
+#   OVERRIDE_LABEL  Name of the PR label that allows stateful destroys
+#   ALLOW_DESTROY   "true" if the override label is present
+#   GATE_FILE       File to write blocked stateful addresses to (one per line);
+#                   empty when the gate passes
+#   MAX_LISTED      Max addresses listed per section (default 100)
+# -----------------------------------------------------------------------------
+set -euo pipefail
+
+: "${HEADER:?}" "${ENVIRONMENT:?}" "${OVERRIDE_LABEL:?}" "${GATE_FILE:?}"
+ALLOW_DESTROY="${ALLOW_DESTROY:-false}"
+MAX_LISTED="${MAX_LISTED:-100}"
+
+# Resource types whose destruction loses data or breaks things that cannot be
+# recreated identically. Destroying or replacing these trips the policy gate.
+STATEFUL_TYPES='^aws_(db_instance|rds_cluster|rds_cluster_instance|rds_global_cluster|s3_bucket|dynamodb_table|efs_file_system|ebs_volume|elasticache_cluster|elasticache_replication_group|kms_key|secretsmanager_secret|ssm_parameter|sqs_queue|ecr_repository|backup_vault|cloudwatch_log_group|cognito_user_pool|route53_zone|acm_certificate)$'
+
+redact() {
+  sed -E 's/arn:aws[a-zA-Z-]*:[^[:space:]"`()]*/<arn>/g; s/[0-9]{12}/<account-id>/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email>/g'
+}
+
+plan_json="$(cat)"
+
+changes="$(jq -c --arg stateful "${STATEFUL_TYPES}" '
+  [ .resource_changes[]?
+    | .change.actions as $a
+    | (if $a == ["create"] then "create"
+       elif $a == ["update"] then "update"
+       elif $a == ["delete"] then "delete"
+       elif ($a == ["delete","create"] or $a == ["create","delete"]) then "replace"
+       else empty end) as $action
+    | { address, type, action: $action,
+        stateful: ((.type | test($stateful)) and ($action == "delete" or $action == "replace")) }
+  ]' <<< "${plan_json}")"
+
+count() { jq --arg a "$1" '[.[] | select(.action == $a)] | length' <<< "${changes}"; }
+n_create=$(count create)
+n_update=$(count update)
+n_replace=$(count replace)
+n_delete=$(count delete)
+
+jq -r '.[] | select(.stateful) | .address' <<< "${changes}" | redact > "${GATE_FILE}"
+n_stateful=$(wc -l < "${GATE_FILE}" | tr -d ' ')
+
+# Markdown list of addresses for one or more actions, capped at MAX_LISTED.
+list() {
+  jq -r --argjson max "${MAX_LISTED}" --arg actions "$1" '
+    [ .[] | select(.action as $x | ($actions | split(",") | index($x))) ] as $rows
+    | ($rows[:$max][] |
+        "- " + (if .action == "delete" then "🔴" elif .action == "replace" then "🟠" elif .action == "create" then "🟢" else "🟡" end)
+        + " `" + .address + "` — " + .action
+        + (if .stateful then " **(stateful)**" else "" end)),
+      (if ($rows | length) > $max then "- …and \(($rows | length) - $max) more" else empty end)
+  ' <<< "${changes}"
+}
+
+section() {
+  local title="$1" actions="$2" n="$3" open="$4"
+  [[ "${n}" -eq 0 ]] && return 0
+  printf '<details%s><summary>%s (%s)</summary>\n\n' "${open}" "${title}" "${n}"
+  list "${actions}"
+  printf '\n</details>\n\n'
+}
+
+{
+  printf '## %s\n\n' "${HEADER}"
+  if [[ $((n_create + n_update + n_replace + n_delete)) -eq 0 ]]; then
+    printf 'No changes.\n\n'
+  else
+    printf '**→ %s to create, %s to update, %s to re-create, %s to delete** (against the live %s environment)\n\n' \
+      "${n_create}" "${n_update}" "${n_replace}" "${n_delete}" "${ENVIRONMENT}"
+  fi
+
+  if [[ "${n_stateful}" -gt 0 ]]; then
+    if [[ "${ALLOW_DESTROY}" == "true" ]]; then
+      printf '> [!WARNING]\n> **%s stateful resource(s) would be destroyed or replaced.** Allowed by the `%s` label.\n\n' "${n_stateful}" "${OVERRIDE_LABEL}"
+    else
+      printf '> [!CAUTION]\n> **%s stateful resource(s) would be destroyed or replaced.** This check fails until that is fixed or a reviewer adds the `%s` label to accept it.\n\n' "${n_stateful}" "${OVERRIDE_LABEL}"
+    fi
+  fi
+
+  section "⚠️ Destroy / replace" "delete,replace" $((n_delete + n_replace)) " open"
+  section "Create" "create" "${n_create}" ""
+  section "Update in place" "update" "${n_update}" ""
+
+  printf '_Only resource addresses and actions are shown. Attribute values are omitted because this repository is public; run `terraform plan` locally with %s credentials to see them._\n' "${ENVIRONMENT}"
+} | redact
+
+if [[ "${ALLOW_DESTROY}" == "true" ]]; then
+  : > "${GATE_FILE}"
+fi

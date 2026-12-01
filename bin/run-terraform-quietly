@@ -1,0 +1,35 @@
+#!/bin/bash
+# -----------------------------------------------------------------------------
+# Run a command that invokes Terraform without writing its output to CI logs so
+# there is no potential for sensitive data ending up in logs.
+#
+# Usage:
+#   bin/run-terraform-quietly <label> <command> [args...]
+# Example:
+#   bin/run-terraform-quietly "service apply" make infra-update-app-service APP_NAME=app ENVIRONMENT=demo
+# -----------------------------------------------------------------------------
+set -euo pipefail
+
+label="$1"
+shift
+
+if [[ "${GITHUB_ACTIONS:-}" != "true" ]]; then
+  exec "$@"
+fi
+
+log="$(mktemp)"
+trap 'rm -f "${log}"' EXIT
+
+redact() {
+  sed -E 's/\x1b\[[0-9;]*m//g; s/arn:aws[a-zA-Z-]*:[^[:space:]"()]*/<arn>/g; s/[0-9]{12}/<account-id>/g'
+}
+
+if "$@" > "${log}" 2>&1; then
+  echo "${label}: succeeded (Terraform output suppressed because this repository is public)"
+  redact < "${log}" | grep -E '^(Plan:|Apply complete!|Destroy complete!|No changes\.)' || true
+else
+  status=$?
+  echo "::error::${label} failed (exit ${status}). Terraform output is suppressed because this repository is public; error headlines (redacted) follow. Run it locally for details."
+  redact < "${log}" | grep -E '^(│ )?Error' | head -20 || true
+  exit "${status}"
+fi

@@ -16,9 +16,10 @@ pr_number="$3"
 
 workspace="p-${pr_number}"
 
-echo "::group::Initialize Terraform with backend for environment: ${environment}"
-terraform -chdir="infra/${app_name}/service" init -backend-config="${environment}.s3.tfbackend"
-echo "::endgroup::"
+# Terraform output is suppressed in CI because this repository's logs are public
+# (see bin/run-terraform-quietly).
+echo "Initialize Terraform with backend for environment: ${environment}"
+./bin/run-terraform-quietly "Terraform init" terraform -chdir="infra/${app_name}/service" init -input=false -backend-config="${environment}.s3.tfbackend"
 
 echo "Select Terraform workspace: ${workspace}"
 if ! terraform -chdir="infra/${app_name}/service" workspace select "${workspace}" ; then
@@ -27,9 +28,8 @@ if ! terraform -chdir="infra/${app_name}/service" workspace select "${workspace}
   exit 0
 fi
 
-echo "::group::Destroy resources"
-terraform -chdir="infra/${app_name}/service" destroy -var="environment_name=${environment}" -input=false -auto-approve
-echo "::endgroup::"
+echo "Destroy resources"
+./bin/run-terraform-quietly "Terraform destroy (PR environment ${workspace})" terraform -chdir="infra/${app_name}/service" destroy -var="environment_name=${environment}" -input=false -auto-approve
 
 echo "Select default workspace"
 terraform -chdir="infra/${app_name}/service" workspace select default

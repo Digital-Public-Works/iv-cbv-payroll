@@ -48,6 +48,7 @@ echo "::group::Step 1. Update task definition without updating service"
 TF_CLI_ARGS_apply="-input=false -auto-approve -var=image_tag=${image_tag}
   -target=module.service.aws_ecs_task_definition.app
   -target=module.service.aws_iam_role_policy.task_executor" \
+  ./bin/run-terraform-quietly "Terraform apply (${app_name} task definition, ${environment})" \
   make infra-update-app-service APP_NAME="${app_name}" ENVIRONMENT="${environment}"
 
 echo "::endgroup::"
