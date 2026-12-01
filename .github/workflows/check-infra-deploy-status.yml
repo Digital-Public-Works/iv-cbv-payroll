@@ -89,7 +89,7 @@ jobs:
       DRIFT_LABEL: infra-drift
 
       # Optional GitHub login to assign new drift issues to.
-      DRIFT_ASSIGNEE: ""
+      DRIFT_ASSIGNEE: "dpw-quant"
       COLLECT_RESULT: ${{ needs.collect-configs.result }}
       CHECK_RESULT: ${{ needs.check.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
