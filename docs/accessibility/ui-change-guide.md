@@ -4,8 +4,8 @@
 
 | # | Does the change... | If yes, go to |
 |---|---|---|
-| 1 | Ask people to type, choose, or upload something, or show an error about their answer? | [**Forms and errors**](#forms-and-errors) |
-| 2 | Add or change something people click to do an action or go somewhere? | **Buttons and links** |
+| 1 | Ask people to type, choose, or select something? Could their answer result in an an error being shown? | [**Forms and errors**](#forms-and-errors) |
+| 2 | Require people to click to do an action or go somewhere? | [**Buttons and links**](#buttons-and-links) |
 | 3 | Add or change a picture, logo, chart, or icon? | **Images and icons** |
 | 4 | Open a window on top of the page? | **Modals** |
 | 5 | Change part of the page without loading a new page? | **Dynamic updates** |
@@ -127,3 +127,80 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [USWDS: Form](https://designsystem.digital.gov/components/form/)
 - [MagentaA11y: hint, help, or error](https://www.magentaa11y.com/web-criteria/component/help-hint-error) *(skip its `role="alert"` example)*
 - [A11y Project checklist](https://www.a11yproject.com/checklist/)
+
+## Buttons and links
+
+### Start with
+
+| If clicking it will... | Use |
+|---|---|
+| Do something, such as save, submit, or open a modal | [Button](https://designsystem.digital.gov/components/button/) (`<button>`) |
+| Go somewhere, such as another page or a section of this page | [Link](https://designsystem.digital.gov/components/link/) (`<a href>`) |
+
+**Note:** We should prefer to style buttons and links as they are intended. However there may be intentional exceptions where a link can be styled like a button or vis-versa. However they should still act like their intended purpose and be announced appropriately to assitive technology.
+
+### Answer these in the ticket
+
+1. Does it do something or go somewhere?
+2. What will the text say? Does it make sense by itself?
+3. Is there only an icon? If so, what name should screen readers say?
+4. Are there several with the same text, such as "Edit"? What makes each one different?
+5. Does it open a new tab, a file, or another website?
+6. Can it be unavailable? How will people know why?
+7. What happens after someone clicks it? Where does focus go?
+
+### Copy these into the ticket
+
+Delete any that don't apply.
+
+- [ ] Actions are buttons, and places to go are links. *(WCAG 4.1.2 A)*
+- [ ] The text says what it does or where it goes. *(2.4.4 A for links, 2.4.6 AA for buttons)*
+- [ ] Icon-only buttons and links have a name that screen readers can read. *(4.1.2 A; links also 2.4.4 A)*
+- [ ] If there is visible text, the screen reader name includes those same words. *(2.5.3 A)*
+- [ ] Buttons and links that do the same thing use the same name across pages. *(3.2.4 AA)*
+- [ ] People can reach and use it with only a keyboard. *(2.1.1 A)*
+- [ ] People can see when it has focus. *(2.4.7 AA)*
+- [ ] Links inside text stand out by more than color alone. *(1.4.1 A)*
+- [ ] Text contrast is at least 4.5:1, or 3:1 for large text. *(1.4.3 AA)*
+- [ ] Icons and borders needed to understand or find the control, and its focus indicator, have at least 3:1 contrast. *(1.4.11 AA)*
+- [ ] Moving focus to it doesn't start an action or change the page. *(3.2.1 A)*
+- [ ] If it opens a new tab, people are told first. *(our pattern, not required by WCAG 2.1 AA)*
+- [ ] If it's unavailable, the page says why and how to make it available. *(USWDS guidance)*
+
+### For developers
+
+- Don't make buttons from `<div>`, `<span>`, or `<img>`.
+- Set `type="button"` unless the button submits a form.
+- For icon-only buttons, use `usa-sr-only` text inside the button instead of `aria-label`. Hide the icon with `aria-hidden="true"`.
+- For links that open a new tab, use `LinkWithIconComponent`. It adds the icon and the screen reader text.
+- A native `disabled` button can't get keyboard focus. If you use `aria-disabled="true"`, you must also stop clicks and key presses.
+- Put all text in translation files.
+
+**Example of an icon-only button:**
+
+```html
+<button type="button" class="usa-button usa-button--unstyled">
+  <svg class="usa-icon" aria-hidden="true" focusable="false">
+    <use href="/path/to/sprite.svg#delete"></use>
+  </svg>
+  <span class="usa-sr-only">Delete pay stub from May 1</span>
+</button>
+```
+
+_The text is in English here to keep the example short. Real text goes in translation files._
+
+**Exception:** some links in the help modal change what the modal shows. They are links with `role="button"`, plus code that makes the Space key work. Don't copy this. Use a `<button>` when you can.
+
+### How to check
+
+1. Put away your mouse. Use Tab to reach it. Can you see the focus?
+2. Press Enter. For a button, try Space too.
+3. Turn on a Screen Reader. Does it say the right name, and "button" or "link"?
+4. Read the text by itself. Does it still make sense?
+
+### Learn more
+
+- [USWDS: Button](https://designsystem.digital.gov/components/button/)
+- [USWDS: Link](https://designsystem.digital.gov/components/link/)
+- [MagentaA11y: button](https://www.magentaa11y.com/web-criteria/component/button)
+- [MagentaA11y: link](https://www.magentaa11y.com/web-criteria/component/link)
