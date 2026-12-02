@@ -7,7 +7,7 @@
 | 1 | Ask people to type, choose, or select something? Could their answer result in an error being shown? | [**Forms and errors**](#forms-and-errors) |
 | 2 | Require people to click to do an action or go somewhere? | [**Buttons and links**](#buttons-and-links) |
 | 3 | Add or change a picture, logo, chart, or icon? | [**Images and icons**](#images-and-icons) |
-| 4 | Open a window on top of the page? | **Modals** |
+| 4 | Open a window on top of the page? | [**Modals**](#modals) |
 | 5 | Change part of the page without loading a new page? | **Dynamic updates** |
 | 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | **Custom components** |
 
@@ -251,7 +251,7 @@ Delete any that don't apply.
 **Examples:**
 
 ```html
-<!-- Decorative: does not add context or infomration -->
+<!-- Decorative: does not add context or information and -->
 <img src="/path/to/decorative.png" alt="">
 <span>Text that has all available context</span>
 
@@ -280,3 +280,99 @@ _The text is in English here to keep the examples short. Real text goes in trans
 - [USWDS: Icon](https://designsystem.digital.gov/components/icon/)
 - [MagentaA11y: informative image](https://www.magentaa11y.com/web-criteria/component/informative-image)
 - [MagentaA11y: decorative image](https://www.magentaa11y.com/web-criteria/component/decorative-image)
+
+## Modals
+
+### Start with
+
+A modal is a window that opens on top of the page and blocks the rest of it. **Use one only as a last resort.**
+
+| If you need to... | Use |
+|---|---|
+| Show a form error | A message next to the field. See [Forms and errors](#forms-and-errors) |
+| Show a success or warning message | An alert on the page |
+| Guide people through several steps | A new page |
+| Get a quick decision before people continue | [USWDS modal](https://designsystem.digital.gov/components/modal/) |
+
+### Answer these in the ticket
+
+1. Why does this need to be a modal?
+2. What opens it? If it opens by itself, why?
+3. What is its heading?
+4. What does each button say?
+5. How can people close it? Must they choose something first?
+6. Where does focus go when it closes?
+7. Is there a time limit? How can people get more time?
+
+### Copy these into the ticket
+
+Delete any that don't apply.
+
+- [ ] The modal has a clear heading. Screen readers announce it and say it's a dialog. *(WCAG 2.4.6 AA, 4.1.2 A)*
+- [ ] When it opens, focus moves into it. *(2.4.3 A)*
+- [ ] While it's open, people can't reach the page behind it with a keyboard or screen reader. *(2.4.3 A)*
+- [ ] People can use everything in it, and leave it, with only a keyboard. *(2.1.1 A, 2.1.2 A)*
+- [ ] Escape closes it, unless people must choose something first. *(our pattern)*
+- [ ] When it closes, focus returns to what opened it, or to the next logical place. *(2.4.3 A)*
+- [ ] People can see where focus is. *(2.4.7 AA)*
+- [ ] It doesn't open just because something gets focus or an answer is chosen. *(3.2.1 A, 3.2.2 A)*
+- [ ] Nothing is cut off at 400% zoom, and people don't have to scroll sideways. *(1.4.10 AA)*
+- [ ] If time is limited, people are warned and have at least 20 seconds to ask for more with a simple action. They can do this at least 10 times. WCAG lists other choices and exceptions. *(2.2.1 A)*
+
+### For developers
+
+- Use the USWDS modal. Don't build your own.
+- Point `aria-labelledby` to the heading. If a short message should also be read, point `aria-describedby` to it.
+- Put the close button last in the code.
+- Use `data-force-action` only when people must choose. Always include a way out.
+- If the content changes while the modal is open, check focus again.
+- Put all text in translation files.
+
+**Example:**
+
+```html
+<button type="button" class="usa-button" aria-controls="remove-job-modal" data-open-modal>
+  Remove job
+</button>
+
+<div class="usa-modal" id="remove-job-modal"
+     aria-labelledby="remove-job-heading" aria-describedby="remove-job-description">
+  <div class="usa-modal__content">
+    <div class="usa-modal__main">
+      <h2 class="usa-modal__heading" id="remove-job-heading">Remove this job?</h2>
+      <p id="remove-job-description">You can add it again later.</p>
+      <div class="usa-modal__footer">
+        <button type="button" class="usa-button" data-close-modal>Yes, remove job</button>
+        <button type="button" class="usa-button usa-button--outline" data-close-modal>No, keep job</button>
+      </div>
+    </div>
+    <button type="button" class="usa-button usa-modal__close" data-close-modal>
+      <svg class="usa-icon" aria-hidden="true" focusable="false">
+        <use href="/path/to/sprite.svg#close"></use>
+      </svg>
+      <span class="usa-sr-only">Close</span>
+    </button>
+  </div>
+</div>
+```
+
+_The text is in English here to keep the example short. Real text goes in translation files._
+
+**Argyle's modal:** Argyle controls what's inside. Our code handles how focus enters and leaves. Change one focus behavior at a time, and test after each change.
+
+### How to check
+
+1. Open it with a keyboard. Does focus move inside?
+2. Press Tab and Shift+Tab through the end and beginning of the modal. Does focus stay inside?
+3. Press Escape. Does it close, and does focus return to the right place?
+4. Open it with a screen reader. Do you hear the heading and "dialog"?
+5. With a screen reader, try to reach the page behind it. You shouldn't be able to.
+6. Close it. Can the screen reader read the page again?
+7. Zoom to 400%. Can you reach everything?
+
+### Learn more
+
+- [USWDS: Modal](https://designsystem.digital.gov/components/modal/)
+- [USWDS: modal accessibility tests](https://designsystem.digital.gov/components/modal/accessibility-tests/)
+- [MagentaA11y: modal dialog](https://www.magentaa11y.com/web-criteria/component/modal-dialog)
+- [APG: modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
