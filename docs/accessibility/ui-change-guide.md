@@ -9,7 +9,7 @@
 | 3 | Add or change a picture, logo, chart, or icon? | **Images and icons** |
 | 4 | Open a window on top of the page? | **Modals** |
 | 5 | Change part of the page without loading a new page? | **Dynamic updates** |
-| 6 | Use a control that plain HTML or USWDS doesn't provide, a complex one (like a search with suggestions), or one from an outside company (like Argyle)? | **Custom components** |
+| 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | **Custom components** |
 
 **Then, for every change:** check the general rules in Best Practices by Role.
 
@@ -38,28 +38,43 @@ Use standard HTML fields with USWDS styles.
 
 ### Choose an input
 
+#### Simple inputs
+
 | If people need to... | Use | Remember |
 |---|---|---|
-| Type a short answer | Text input | Use the right type, such as `email` or `tel` |
-| Type a long answer | Text area | Explain any character limit |
-| Pick one from a few choices | Radio buttons | Give the group a label |
-| Pick any number of choices | Checkboxes | Give the group a label |
-| Pick one from a long list | Select | Don't change the page when they choose |
-| Enter a date they know | Month, day, and year fields | Give the group a label and show the format |
-| Upload a file | File input | Say which file types and sizes are allowed |
+| Type a short answer | [Text input](https://designsystem.digital.gov/components/text-input/) | Use the right type, such as `email` or `tel` |
+| Type a long answer | [Text area](https://designsystem.digital.gov/components/text-input/) | Explain any character limit |
+| Pick one from a few choices | [Radio buttons](https://designsystem.digital.gov/components/radio-buttons/) | Give the group a label |
+| Pick multiple choices | [Checkboxes](https://designsystem.digital.gov/components/checkbox/) | Give the group a label |
+| Pick one from a long list | [Select](https://designsystem.digital.gov/components/select/) | Don't change the page when they choose |
+| Enter a date they know | [Month, day, and year fields](https://designsystem.digital.gov/components/memorable-date/) | Give the group a label and show the format |
+| Search with a button | [Search](https://designsystem.digital.gov/components/search/) | Label the search box, and include the word "Search" in the button, even if it only shows an icon |
 
-**Anything else**, such as a slider, switch, or search with suggestions, goes to Custom components.
+#### Complex inputs
+
+These need extra testing with a keyboard and a screen reader.
+
+| If people need to... | Use | Also check |
+|---|---|---|
+| Search a long list | [Combo box or autocomplete](https://designsystem.digital.gov/components/combo-box/) | Arrow keys move through the choices. USWDS says to consider a Select instead because of known issues with assistive technology |
+| Pick a date from a calendar | [Date picker](https://designsystem.digital.gov/components/date-picker/) | People can also type the date, and the format is shown. USWDS found that people had trouble typing dates, so test this |
+| Pick a start and end date | [Date range picker](https://designsystem.digital.gov/components/date-range-picker/) | Each date has a clear label, and people can also type it. USWDS found that people had trouble typing dates, so test this |
+| Pick a time | [Time picker](https://designsystem.digital.gov/components/time-picker/) | It has a label, and choosing a time doesn't submit the form |
+| Enter a set format | [Input mask](https://designsystem.digital.gov/components/input-mask/) | **Avoid using this.** It failed 1 of 9 USWDS tests for WCAG 2.1 AA, and it's hard to recover from errors. Use a text input with a hint that explains the format |
+| Pick a rough value | [Range slider](https://designsystem.digital.gov/components/range-slider/) | Arrow keys change the value, and screen readers read the value |
+
+**Note:** This is not a full list of the complex inputs in USWDS. For patterns that aren't in USWDS, go to Custom components and reference [MagentaA11y components](https://www.magentaa11y.com/#/web-criteria/component/overview).
 
 ### Answer these in the ticket
 
 1. What is the visible label for each field?
 2. Which fields are required? How will people know?
-3. Is a format needed, such as MM/DD/YYYY?
+3. Is a specific format needed, such as a date like MM/DD/YYYY, or a 5 digit zip code?
 4. What can go wrong, and what will each error message say?
 5. Does the field ask for the user's own information, such as their name or phone number?
 6. Will people submit legal, financial, or personal data? If so, how can they check or undo it?
 
-### Copy these into the ticket
+### Copy these into Acceptance Criteria of the ticket
 
 Delete any that don't apply.
 
@@ -96,7 +111,7 @@ Delete any that don't apply.
        aria-invalid="true" aria-describedby="phone-error phone-hint">
 ```
 
-The text is in English here to keep the example short. Real text goes in translation files.
+_The text is in English here to keep the example short. Real text goes in translation files._
 
 **Exception:** the comment box on the payment details page uses a live region. It has a character count, so screen reader users need to hear when they reach the limit. Don't copy this for other errors.
 
