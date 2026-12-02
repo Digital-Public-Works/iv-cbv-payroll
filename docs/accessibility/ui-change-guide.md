@@ -4,9 +4,9 @@
 
 | # | Does the change... | If yes, go to |
 |---|---|---|
-| 1 | Ask people to type, choose, or select something? Could their answer result in an an error being shown? | [**Forms and errors**](#forms-and-errors) |
+| 1 | Ask people to type, choose, or select something? Could their answer result in an error being shown? | [**Forms and errors**](#forms-and-errors) |
 | 2 | Require people to click to do an action or go somewhere? | [**Buttons and links**](#buttons-and-links) |
-| 3 | Add or change a picture, logo, chart, or icon? | **Images and icons** |
+| 3 | Add or change a picture, logo, chart, or icon? | [**Images and icons**](#images-and-icons) |
 | 4 | Open a window on top of the page? | **Modals** |
 | 5 | Change part of the page without loading a new page? | **Dynamic updates** |
 | 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | **Custom components** |
@@ -119,7 +119,7 @@ _The text is in English here to keep the example short. Real text goes in transl
 
 1. Put away your mouse. Fill out and submit the form with a keyboard.
 2. Submit it with mistakes. Check where focus goes.
-3. Repeat with VoiceOver. Listen for the label, hint, and error.
+3. Repeat with a screen reader. Listen for the label, hint, and error.
 4. Check that errors still make sense without color.
 
 ### Learn more
@@ -204,3 +204,79 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [USWDS: Link](https://designsystem.digital.gov/components/link/)
 - [MagentaA11y: button](https://www.magentaa11y.com/web-criteria/component/button)
 - [MagentaA11y: link](https://www.magentaa11y.com/web-criteria/component/link)
+
+## Images and icons
+
+### Start with
+
+Ask: **if this picture disappeared, would people lose information?**
+
+| If the picture... | It is... | Do this |
+|---|---|---|
+| Adds nothing new, or repeats nearby text | Decorative | Hide it: `alt=""` for images, `aria-hidden="true"` for icons |
+| Gives context or information that isn't in nearby text | Meaningful | Describe the information in a few words |
+| Is the only thing inside a button or link | A control | Name the action or place. Also see [Buttons and links](#buttons-and-links) |
+| Is a chart or diagram | Complex | Give a short name, and put the full information in text or a table |
+| Contains words | Not allowed, except logos | Take the words out of the picture and put them on the page as text |
+
+### Answer these in the ticket
+
+1. Is each picture decorative, meaningful, a control, or complex?
+2. If it isn't decorative, what should screen readers say?
+3. Does color or shape carry meaning, such as a green check? What text says the same thing?
+4. Does it move? Does it start by itself? How can people stop it?
+
+### Copy these into the ticket
+
+Delete any that don't apply.
+
+- [ ] Meaningful pictures have a short text description. *(WCAG 1.1.1 A)*
+- [ ] Screen readers skip decorative pictures. *(1.1.1 A)*
+- [ ] Picture-only buttons and links are named for what they do or where they go. *(1.1.1 A, 4.1.2 A; links also 2.4.4 A)*
+- [ ] Charts and diagrams have their full information in text or a table. *(1.1.1 A)*
+- [ ] Color is not the only way to understand a picture. *(1.4.1 A)*
+- [ ] Parts of a picture needed to understand it have at least 3:1 contrast. *(1.4.11 AA)*
+- [ ] Pictures don't contain words, except logos. All other text is on the page. *(our rule, stricter than 1.4.5 AA)*
+- [ ] People can pause, stop, or hide movement that starts by itself, lasts more than 5 seconds, and appears with other content. This doesn't apply if the movement is essential. *(2.2.2 A)*
+- [ ] Nothing flashes more than 3 times in one second. *(simple rule that meets 2.3.1 A)*
+
+### For developers
+
+- Every `<img>` needs an `alt`. Use `alt=""` if it's decorative.
+- Hide decorative icons with `aria-hidden="true"`.
+- If an icon needs a name, add `usa-sr-only` text next to it and hide the icon with `aria-hidden="true"`. Don't use `<title>` or a `title` attribute to name it. Some USWDS examples use `<title>`, but that isn't our pattern.
+- Don't write "image of" in the description. Screen readers already say it's an image.
+- Put descriptions in translation files.
+
+**Examples:**
+
+```html
+<!-- Decorative: does not add context or infomration -->
+<img src="/path/to/decorative.png" alt="">
+<span>Text that has all available context</span>
+
+<!-- Meaningful: the icon is the only sign of success -->
+<svg class="usa-icon" aria-hidden="true" focusable="false">
+  <use href="/path/to/sprite.svg#check_circle"></use>
+</svg>
+<span class="usa-sr-only">Connected</span>
+```
+
+_The text is in English here to keep the examples short. Real text goes in translation files._
+
+**In our app:** employer logos use `alt=""` because the employer's name is already in the text.
+
+### How to check
+
+1. Turn on a screen reader and move through the page. Are decorative pictures skipped?
+2. Listen to each description. Does it give the same information as the picture?
+3. View the page in grayscale. Does everything still make sense?
+4. Switch to Spanish. Are the descriptions in Spanish too?
+
+### Learn more
+
+- [W3C: tips for good alt text](https://www.w3.org/WAI/tutorials/images/tips/)
+- [W3C: alt decision tree](https://www.w3.org/WAI/tutorials/images/decision-tree/)
+- [USWDS: Icon](https://designsystem.digital.gov/components/icon/)
+- [MagentaA11y: informative image](https://www.magentaa11y.com/web-criteria/component/informative-image)
+- [MagentaA11y: decorative image](https://www.magentaa11y.com/web-criteria/component/decorative-image)
