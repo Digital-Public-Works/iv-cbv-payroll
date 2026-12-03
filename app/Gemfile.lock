@@ -2,25 +2,6 @@ GEM
   remote: https://rubygems.org/
   specs:
     Ascii85 (2.0.1)
-    action_text-trix (2.1.19)
-      railties
-    actioncable (8.1.4.1)
-      actionpack (= 8.1.4.1)
-      activesupport (= 8.1.4.1)
-      nio4r (~> 2.0)
-      websocket-driver (>= 0.6.1)
-      zeitwerk (~> 2.6)
-    actioncable-enhanced-postgresql-adapter (1.0.2)
-      actioncable (>= 6.0)
-      connection_pool (>= 2.2.5)
-      pg (~> 1.5)
-    actionmailbox (8.1.4.1)
-      actionpack (= 8.1.4.1)
-      activejob (= 8.1.4.1)
-      activerecord (= 8.1.4.1)
-      activestorage (= 8.1.4.1)
-      activesupport (= 8.1.4.1)
-      mail (>= 2.8.0)
     actionmailer (8.1.4.1)
       actionpack (= 8.1.4.1)
       actionview (= 8.1.4.1)
@@ -38,14 +19,6 @@ GEM
       rails-dom-testing (~> 2.2)
       rails-html-sanitizer (~> 1.6)
       useragent (~> 0.16)
-    actiontext (8.1.4.1)
-      action_text-trix (~> 2.1.15)
-      actionpack (= 8.1.4.1)
-      activerecord (= 8.1.4.1)
-      activestorage (= 8.1.4.1)
-      activesupport (= 8.1.4.1)
-      globalid (>= 0.6.0)
-      nokogiri (>= 1.8.5)
     actionview (8.1.4.1)
       activesupport (= 8.1.4.1)
       builder (~> 3.1)
@@ -61,12 +34,6 @@ GEM
       activemodel (= 8.1.4.1)
       activesupport (= 8.1.4.1)
       timeout (>= 0.4.0)
-    activestorage (8.1.4.1)
-      actionpack (= 8.1.4.1)
-      activejob (= 8.1.4.1)
-      activerecord (= 8.1.4.1)
-      activesupport (= 8.1.4.1)
-      marcel (~> 1.0)
     activesupport (8.1.4.1)
       base64
       bigdecimal
@@ -90,6 +57,9 @@ GEM
       aws-sdk-sesv2 (~> 1, >= 1.34.0)
     aws-eventstream (1.4.0)
     aws-partitions (1.1282.0)
+    aws-sdk-cloudwatch (1.146.0)
+      aws-sdk-core (~> 3, >= 3.254.0)
+      aws-sigv4 (~> 1.5)
     aws-sdk-core (3.254.1)
       aws-eventstream (~> 1, >= 1.3.0)
       aws-partitions (~> 1, >= 1.992.0)
@@ -275,7 +245,6 @@ GEM
       net-imap
       net-pop
       net-smtp
-    marcel (1.2.1)
     matrix (0.4.2)
     method_source (1.1.0)
     mini_mime (1.1.5)
@@ -287,7 +256,7 @@ GEM
       base64
       json-logic-rb (~> 0.1.5)
       mutex_m
-    msgpack (1.8.4)
+    msgpack (1.8.7)
     mustermann (3.0.4)
       ruby2_keywords (~> 0.0.1)
     mutex_m (0.3.0)
@@ -304,7 +273,7 @@ GEM
       net-ssh (>= 5.0.0, < 8.0.0)
     net-smtp (0.5.1)
       net-protocol
-    net-ssh (7.3.8)
+    net-ssh (7.3.10)
       logger
     newrelic_rpm (10.7.1)
       logger
@@ -354,13 +323,13 @@ GEM
       method_source (~> 1.0)
       reline (>= 0.6.0)
     public_suffix (7.0.5)
-    puma (7.2.1)
+    puma (7.2.3)
       nio4r (~> 2.0)
     racc (1.8.1)
     rack (3.2.8)
     rack-mini-profiler (3.3.1)
       rack (>= 1.2.0)
-    rack-protection (4.2.1)
+    rack-protection (4.2.2)
       base64 (>= 0.1.0)
       logger (>= 1.6.0)
       rack (>= 3.0.0, < 4)
@@ -371,20 +340,6 @@ GEM
       rack (>= 1.3)
     rackup (2.3.1)
       rack (>= 3)
-    rails (8.1.4.1)
-      actioncable (= 8.1.4.1)
-      actionmailbox (= 8.1.4.1)
-      actionmailer (= 8.1.4.1)
-      actionpack (= 8.1.4.1)
-      actiontext (= 8.1.4.1)
-      actionview (= 8.1.4.1)
-      activejob (= 8.1.4.1)
-      activemodel (= 8.1.4.1)
-      activerecord (= 8.1.4.1)
-      activestorage (= 8.1.4.1)
-      activesupport (= 8.1.4.1)
-      bundler (>= 1.15.0)
-      railties (= 8.1.4.1)
     rails-controller-testing (1.0.5)
       actionpack (>= 5.0.1.rc1)
       actionview (>= 5.0.1.rc1)
@@ -498,11 +453,11 @@ GEM
       concurrent-ruby
       thor
       zeitwerk (~> 2.6)
-    sinatra (4.2.1)
+    sinatra (4.2.2)
       logger (>= 1.6.0)
       mustermann (~> 3.0)
       rack (>= 3.0.0, < 4)
-      rack-protection (= 4.2.1)
+      rack-protection (= 4.2.2)
       rack-session (>= 2.0.0, < 3)
       tilt (~> 2.0)
     smart_properties (1.17.0)
@@ -557,10 +512,6 @@ GEM
       crack (>= 0.3.2)
       hashdiff (>= 0.4.0, < 2.0.0)
     websocket (1.2.11)
-    websocket-driver (0.8.2)
-      base64
-      websocket-extensions (>= 0.1.0)
-    websocket-extensions (0.1.5)
     wicked_pdf (2.8.2)
       activesupport
       ostruct
@@ -581,8 +532,15 @@ PLATFORMS
   x86_64-linux
 
 DEPENDENCIES
-  actioncable-enhanced-postgresql-adapter
+  actionmailer (~> 8.1.3)
+  actionpack (~> 8.1.3)
+  actionview (~> 8.1.3)
+  activejob (~> 8.1.3)
+  activemodel (~> 8.1.3)
+  activerecord (~> 8.1.3)
+  activesupport (~> 8.1.3)
   aws-actionmailer-ses
+  aws-sdk-cloudwatch (~> 1.146.0)
   aws-sdk-rails
   aws-sdk-s3
   aws-sdk-sqs
@@ -625,9 +583,9 @@ DEPENDENCIES
   puma (~> 7.2)
   rack (~> 3.2.7)
   rack-mini-profiler
-  rails (~> 8.1.3)
   rails-controller-testing
   rails-erd (~> 2.1)
+  railties (~> 8.1.3)
   rexml (~> 3.4.2)
   rspec-rails (~> 8.0)
   rubocop
