@@ -9,7 +9,7 @@
 | 3 | Add or change a picture, logo, chart, or icon? | [**Images and icons**](#images-and-icons) |
 | 4 | Open a window on top of the page? | [**Modals**](#modals) |
 | 5 | Change part of the page without loading a new page? | [**Dynamic updates**](#dynamic-updates) |
-| 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | **Custom components** |
+| 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | [**Custom components**](#custom-components) |
 
 **Then, for every change:** check the general rules in Best Practices by Role.
 
@@ -464,3 +464,106 @@ updateAriaLiveRegion(this.resultsHeadingTarget.textContent.trim())
 - [USWDS: Alert](https://designsystem.digital.gov/components/alert/)
 - [MagentaA11y: alert](https://www.magentaa11y.com/web-criteria/component/alert-notification)
 - [MagentaA11y: progress indicator](https://www.magentaa11y.com/web-criteria/component/progress-indicator)
+
+## Custom components
+
+### Start with
+
+A custom component is a control that plain HTML and USWDS don't provide. **Build one only as a last resort.**
+
+Use the first option that works:
+
+1. A plain HTML element
+2. A USWDS component
+3. A component already in our app that follows this guide
+4. A new component that follows an [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/)
+
+For a component from an external vendor, see [Third Party components](#third-party-components) below.
+
+### Answer these in the ticket
+
+1. Why won't plain HTML or USWDS work?
+2. **Name:** what should screen readers call it?
+3. **Role:** what kind of control is it, such as a tab or switch?
+4. **Value:** what does it hold, if anything, such as "50%"?
+5. **State:** what can change, such as on or off, open or closed?
+6. What does each key do?
+7. Where does focus go when something changes?
+8. Does it use dragging, swiping, or hovering? What is the other way to do it?
+
+### Copy these into the ticket
+
+Delete any that don't apply.
+
+- [ ] Screen readers announce the correct name, role, value, and state. *(WCAG 4.1.2 A)*
+- [ ] The name includes any visible label. *(2.5.3 A)*
+- [ ] Groups and other relationships people can see are also in the code. *(1.3.1 A)*
+- [ ] People can do everything with only a keyboard, and never get stuck. *(2.1.1 A, 2.1.2 A)*
+- [ ] Focus moves in a logical order. *(2.4.3 A)*
+- [ ] People can see where focus is. *(2.4.7 AA)*
+- [ ] Focusing on it or changing its setting doesn't cause an unexpected change, such as opening a new page. *(3.2.1 A, 3.2.2 A)*
+- [ ] States are shown by more than color. *(1.4.1 A)*
+- [ ] Its important parts and states have at least 3:1 contrast. *(1.4.11 AA)*
+- [ ] Swipes and gestures with more than one finger also work with a single tap or click, unless the gesture is essential. *(2.5.1 A)*
+- [ ] Actions happen when people release the mouse or finger, or people can cancel or undo them. WCAG lists exceptions. *(2.5.2 A)*
+- [ ] Extra content shown on hover or focus can be closed without moving, can be hovered over, and stays open until it's no longer needed. WCAG lists exceptions. *(1.4.13 AA)*
+- [ ] Anything done by shaking or tilting has another way to do it and can be turned off. WCAG lists exceptions. *(2.5.4 A)*
+- [ ] It works at 400% zoom without sideways scrolling. WCAG lists exceptions. *(1.4.10 AA)*
+
+### For developers
+
+- Start with the closest HTML element. For example, build a switch from a `<button>`.
+- **A role is a promise.** `role="tab"` doesn't add keyboard support. You have to build it.
+- Follow the keyboard steps in the matching APG pattern.
+- Update ARIA states whenever the component changes.
+- Don't use a `tabindex` above 0.
+- Document its name, role, value, states, and keys.
+- Put all text in translation files.
+
+**Example of a switch:**
+
+```html
+<button type="button" role="switch" aria-checked="false" data-action="click->switch#toggle">
+  Text message reminders
+</button>
+```
+
+```js
+toggle(event) {
+  const button = event.currentTarget
+  const isOn = button.getAttribute("aria-checked") === "true"
+  button.setAttribute("aria-checked", String(!isOn))
+}
+```
+
+This also needs styles that show on, off, and focus. Don't change the label when the switch changes.
+
+_The text is in English here to keep the example short. Real text goes in translation files._
+
+**In our app:** the employer search tabs are a good example to follow for tabs. See `app/app/views/cbv/employer_searches/show.html.erb` and `app/app/javascript/controllers/cbv/employer_search.js`. This applies only to the tabs. Don't copy how employer search handles errors.
+
+### Third Party components
+
+We're still responsible for the experience, even when another company controls the code (like Argyle).
+
+- Check for accessibility documentation.
+- Test the whole flow ourselves.
+- Check how focus enters and leaves.
+- Report problems to the vendor and track them.
+- Plan another way for people to finish if they can't use it.
+
+### How to check
+
+1. Use only a keyboard. Compare it with the APG steps.
+2. Use a screen reader. Do you hear the name, role, value, and state?
+3. Change it. Do you hear the new state?
+4. Use it on a phone with a screen reader.
+5. Zoom to 400%. Can you still use it?
+6. If you can, test with more than one screen reader and browser.
+
+### Learn more
+
+- [APG: read me first](https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/)
+- [APG: patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)
+- [APG: switch](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)
+- [MagentaA11y components](https://www.magentaa11y.com/#/web-criteria/component/overview)
