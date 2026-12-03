@@ -137,7 +137,7 @@ _The text is in English here to keep the example short. Real text goes in transl
 | Do something, such as save, submit, or open a modal | [Button](https://designsystem.digital.gov/components/button/) (`<button>`) |
 | Go somewhere, such as another page or a section of this page | [Link](https://designsystem.digital.gov/components/link/) (`<a href>`) |
 
-**Note:** We should prefer to style buttons and links as they are intended. However there may be intentional exceptions where a link can be styled like a button or vis-versa. However they should still act like their intended purpose and be announced appropriately to assitive technology.
+**Note:** We should prefer to style buttons and links as they are intended. However there may be intentional exceptions where a link can be styled like a button or vice versa. However they should still act like their intended purpose and be announced appropriately to assistive technology.
 
 ### Answer these in the ticket
 
