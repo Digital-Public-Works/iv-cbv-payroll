@@ -8,7 +8,7 @@
 | 2 | Require people to click to do an action or go somewhere? | [**Buttons and links**](#buttons-and-links) |
 | 3 | Add or change a picture, logo, chart, or icon? | [**Images and icons**](#images-and-icons) |
 | 4 | Open a window on top of the page? | [**Modals**](#modals) |
-| 5 | Change part of the page without loading a new page? | **Dynamic updates** |
+| 5 | Change part of the page without loading a new page? | [**Dynamic updates**](#dynamic-updates) |
 | 6 | Use a control that plain HTML or USWDS doesn't provide, or one from an outside company (like Argyle)? | **Custom components** |
 
 **Then, for every change:** check the general rules in Best Practices by Role.
@@ -376,3 +376,81 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [USWDS: modal accessibility tests](https://designsystem.digital.gov/components/modal/accessibility-tests/)
 - [MagentaA11y: modal dialog](https://www.magentaa11y.com/web-criteria/component/modal-dialog)
 - [APG: modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+
+## Dynamic updates
+
+### Start with
+
+A dynamic update changes part of the page without loading a new one.
+
+| What changes? | What to do |
+|---|---|
+| A short status, such as "5 results found" | Announce it. Don't move focus |
+| Progress, such as "Loading" or "Complete" | Announce the important changes, not every one |
+| New content people asked for, such as another step | Move focus to its heading |
+| The item with focus goes away | Move focus to the next logical place |
+| A form error | See [Forms and errors](#forms-and-errors) |
+| A window opens | See [Modals](#modals) |
+| Something decorative | Don't announce it |
+
+### Answer these in the ticket
+
+1. What changes, and what causes it?
+2. Do people need to know right away?
+3. What exact words should screen readers say?
+4. Should focus stay or move? If it moves, where?
+5. What do people see and hear while they wait? What if it fails?
+6. Does it update by itself? How can people stop it?
+7. Does a message go away by itself? Can people find that information later?
+
+### Copy these into the ticket
+
+Delete any that don't apply.
+
+- [ ] Screen readers announce status messages without moving focus. *(WCAG 4.1.3 AA)*
+- [ ] Loading, success, and failure are shown in text, and not by color alone. *(1.1.1 A, 1.4.1 A)*
+- [ ] Focus stays in a logical place and is never lost. *(2.4.3 A)*
+- [ ] New content is in a logical reading order. *(1.3.2 A)*
+- [ ] People can use new content with only a keyboard. *(2.1.1 A)*
+- [ ] Choosing an option or typing doesn't cause an unexpected change of context, such as moving to a new page. *(3.2.2 A)*
+- [ ] People can pause, stop, hide, or control updates that start by themselves and appear with other content. This doesn't apply if the updates are essential. *(2.2.2 A)*
+- [ ] Important messages stay until people close them, or the information is available elsewhere. *(our pattern)*
+
+### For developers
+
+- For short status messages, use `updateAriaLiveRegion` in `app/app/javascript/utilities/accessibility.js`. It uses the `#live-announcer` area already on our pages.
+- Don't add another live region if this one will work.
+- Keep messages short, and don't announce every key press.
+- `aria-atomic` controls how much of a live region is read when part of it changes. **Prefer `true` for short messages**, so people hear the whole message. `#live-announcer` already uses `true`. Use `false` for lists or logs where people only need the new item.
+  - **`true`:** reads the whole region. If "Income, loading" changes to "Income, complete," people hear "Income, complete."
+  - **`false`:** usually reads only the part that changed. People may hear just "complete" and not know what it's about. This is the default for `aria-live`, but `role="status"` and `role="alert"` default to `true`.
+- Send one message at a time. A second message can replace the first before it's read.
+- Don't announce a message **and** move focus to it. People may hear it twice.
+- After a Turbo update, check that focus isn't lost.
+- Put all text in translation files.
+
+**Example:**
+
+```js
+import { updateAriaLiveRegion } from "@js/utilities/accessibility"
+
+// The text comes from the page, where it's already translated
+updateAriaLiveRegion(this.resultsHeadingTarget.textContent.trim())
+```
+
+**Exception:** the payroll loading page has a live region for each status. Use `#live-announcer` for new work unless there's a clear reason not to.
+
+### How to check
+
+1. Turn on a screen reader and cause the update. Do you hear the message once?
+2. Cause several updates quickly. Do you hear the important ones?
+3. Use only a keyboard. After the update, is focus still in a logical place?
+4. Slow down your connection. Can you tell it's loading?
+5. Make it fail. Do you see and hear what went wrong?
+
+### Learn more
+
+- [W3C: status messages](https://www.w3.org/WAI/WCAG21/Understanding/status-messages.html)
+- [USWDS: Alert](https://designsystem.digital.gov/components/alert/)
+- [MagentaA11y: alert](https://www.magentaa11y.com/web-criteria/component/alert-notification)
+- [MagentaA11y: progress indicator](https://www.magentaa11y.com/web-criteria/component/progress-indicator)
