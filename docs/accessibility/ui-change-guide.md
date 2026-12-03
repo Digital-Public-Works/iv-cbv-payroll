@@ -421,9 +421,13 @@ Delete any that don't apply.
 - For short status messages, use `updateAriaLiveRegion` in `app/app/javascript/utilities/accessibility.js`. It uses the `#live-announcer` area already on our pages.
 - Don't add another live region if this one will work.
 - Keep messages short, and don't announce every key press.
-- `aria-atomic` controls how much of a live region is read when part of it changes. **Prefer `true` for short messages**, so people hear the whole message. `#live-announcer` already uses `true`. Use `false` for lists or logs where people only need the new item.
-  - **`true`:** reads the whole region. If "Income, loading" changes to "Income, complete," people hear "Income, complete."
-  - **`false`:** usually reads only the part that changed. People may hear just "complete" and not know what it's about. This is the default for `aria-live`, but `role="status"` and `role="alert"` default to `true`.
+- `aria-live` controls when a message is read and it is **strongly prefered to use `polite`.** Use `assertive` only for absolutely critical information that should interrupt what people are hearing.
+  - **`polite`:** waits for a pause before reading the message. Use it for statuses, such as "5 results found." `#live-announcer` already uses `polite`, and so does `role="status"`.
+  - **`assertive`:** can interrupt right away, so people may miss what was being read. Use it only when waiting could cause harm, such as losing their work. `role="alert"` is `assertive` by default, so treat it the same way.
+- `aria-atomic` controls how much of a live region is read when part of it changes.
+  - **`true`:** reads the whole region for each update. If "Income, loading" changes to "Income, complete," people hear "Income, complete."
+  - **`false`:** reads only the part that changed. If a list is adding items "May 1 pay stub completed" changes to "May 1 pay stub completed, June 1 paytstub completed", the second update would only announce, "June 1 paystub completed"
+  - `aria-live` defaults to false, but `role="status"` and `role="alert"` default to `true`.
 - Send one message at a time. A second message can replace the first before it's read.
 - Don't announce a message **and** move focus to it. People may hear it twice.
 - After a Turbo update, check that focus isn't lost.
@@ -438,7 +442,13 @@ import { updateAriaLiveRegion } from "@js/utilities/accessibility"
 updateAriaLiveRegion(this.resultsHeadingTarget.textContent.trim())
 ```
 
-**Exception:** the payroll loading page has a live region for each status. Use `#live-announcer` for new work unless there's a clear reason not to.
+**Example of a custom live region:**
+
+```html
+<div id="unique-status" aria-live="polite" aria-atomic="true" class="usa-sr-only">
+  <!-- Dynamically updating text. -->
+</div>
+```
 
 ### How to check
 
