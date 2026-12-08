@@ -25,7 +25,6 @@ class Webhooks::Argyle::EventsController < ApplicationController
       end
 
       webhook_event = create_webhook_event_for_account(params["event"], payroll_account)
-      update_synchronization_page(payroll_account)
       log_data_sync_events(payroll_account, params)
       process_webhook_event(webhook_event)
     end
@@ -46,7 +45,6 @@ class Webhooks::Argyle::EventsController < ApplicationController
     # Handle each connected account separately
     syncing_payroll_accounts.map do |payroll_account|
       webhook_event = create_webhook_event_for_account(params["event"], payroll_account)
-      update_synchronization_page(payroll_account)
       log_data_sync_events(payroll_account, params)
       webhook_event
     end
@@ -117,7 +115,6 @@ class Webhooks::Argyle::EventsController < ApplicationController
     if error_code == "system_error"
       webhook_event.update(event_outcome: "error")
       payroll_account.update(synchronization_status: :failed)
-      update_synchronization_page(payroll_account)
     end
   end
 
@@ -373,9 +370,5 @@ class Webhooks::Argyle::EventsController < ApplicationController
     end
 
     result.valid?
-  end
-
-  def update_synchronization_page(payroll_account)
-    payroll_account.broadcast_replace(partial: "cbv/synchronizations/indicators", locals: { payroll_account: payroll_account })
   end
 end
