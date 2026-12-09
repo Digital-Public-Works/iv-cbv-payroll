@@ -128,6 +128,8 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [MagentaA11y: hint, help, or error](https://www.magentaa11y.com/web-criteria/component/help-hint-error) *(skip its `role="alert"` example)*
 - [A11y Project checklist](https://www.a11yproject.com/checklist/)
 
+[Return to top](#what-are-you-changing)
+
 ## Buttons and links
 
 ### Start with
@@ -205,6 +207,8 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [MagentaA11y: button](https://www.magentaa11y.com/web-criteria/component/button)
 - [MagentaA11y: link](https://www.magentaa11y.com/web-criteria/component/link)
 
+[Return to top](#what-are-you-changing)
+
 ## Images and icons
 
 ### Start with
@@ -280,6 +284,8 @@ _The text is in English here to keep the examples short. Real text goes in trans
 - [USWDS: Icon](https://designsystem.digital.gov/components/icon/)
 - [MagentaA11y: informative image](https://www.magentaa11y.com/web-criteria/component/informative-image)
 - [MagentaA11y: decorative image](https://www.magentaa11y.com/web-criteria/component/decorative-image)
+
+[Return to top](#what-are-you-changing)
 
 ## Modals
 
@@ -377,6 +383,8 @@ _The text is in English here to keep the example short. Real text goes in transl
 - [MagentaA11y: modal dialog](https://www.magentaa11y.com/web-criteria/component/modal-dialog)
 - [APG: modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
 
+[Return to top](#what-are-you-changing)
+
 ## Dynamic updates
 
 ### Start with
@@ -464,6 +472,8 @@ updateAriaLiveRegion(this.resultsHeadingTarget.textContent.trim())
 - [USWDS: Alert](https://designsystem.digital.gov/components/alert/)
 - [MagentaA11y: alert](https://www.magentaa11y.com/web-criteria/component/alert-notification)
 - [MagentaA11y: progress indicator](https://www.magentaa11y.com/web-criteria/component/progress-indicator)
+
+[Return to top](#what-are-you-changing)
 
 ## Custom components
 
@@ -567,3 +577,5 @@ We're still responsible for the experience, even when another company controls t
 - [APG: patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)
 - [APG: switch](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)
 - [MagentaA11y components](https://www.magentaa11y.com/#/web-criteria/component/overview)
+
+[Return to top](#what-are-you-changing)
