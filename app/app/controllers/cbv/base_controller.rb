@@ -22,6 +22,8 @@ class Cbv::BaseController < ApplicationController
         return redirect_to(root_url, flash: { alert: t("cbv.error_invalid_token") })
       end
 
+      bust_partner_cache(invitation.client_agency_id) if params[:cache_buster] == "true"
+
       # if invitation has expired redirect to expired page
       if invitation.expired?
         track_expired_event(invitation)
@@ -63,6 +65,15 @@ class Cbv::BaseController < ApplicationController
       track_deeplink_without_cookie_event
       redirect_to root_url(cbv_flow_timeout: true), flash: { slim_alert: { type: "info", message_html: t("cbv.error_missing_token_html") } }
     end
+  end
+
+  # Manual override to bust the cache of a partner config for immediate re-read
+  def bust_partner_cache(client_agency_id)
+    Rails.logger.info("Busting cached partner config and translations for #{client_agency_id} (cache_buster param)")
+
+    ClientAgencyConfig.expire(client_agency_id)
+    partner_config = PartnerConfig.find_by(partner_id: client_agency_id)
+    PartnerTranslation.expire_cache_for_partner(partner_config) if partner_config
   end
 
   # ensure the invitation being used is of a type the partner currently has enabled. This could become relevant if

@@ -38,6 +38,10 @@ class ClientAgencyConfig
     instance[client_agency_id]
   end
 
+  def self.expire(client_agency_id)
+    instance.expire(client_agency_id)
+  end
+
   def self.client_agency_ids(load_all_agency_configs = false)
     instance.client_agency_ids
   end
@@ -94,6 +98,11 @@ class ClientAgencyConfig
 
     partner_id = known_keys[:domains][domain.to_s]
     partner_id && self[partner_id]
+  end
+
+  def expire(client_agency_id)
+    @agencies.delete(client_agency_id.to_s)
+    @known_keys = nil
   end
 
   def client_agency_ids
