@@ -100,6 +100,12 @@ class ClientAgencyConfig
     active_partner_configs.pluck(:partner_id)
   end
 
+  def supported_providers_all
+    active_partner_configs.map do |config|
+      config.supported_providers
+    end.flatten.uniq
+  end
+
   # Eagerly validates every active partner config WITHOUT caching them for
   # serving, so a single boot-time pass surfaces misconfiguration early. Logs (but
   # does not raise on) any partner that fails to construct or is missing required
@@ -286,6 +292,8 @@ class ClientAgencyConfig
       pinwheel_api_token
       pinwheel_environment
       argyle_environment
+      argyle_enabled
+      pinwheel_enabled
       staff_portal_enabled
       sso
       transmission_methods
@@ -303,6 +311,7 @@ class ClientAgencyConfig
       allow_outside_jobs
       state_name
       partner_identifier_name
+      supported_providers
     ])
 
     def initialize(partner_config)
@@ -319,6 +328,10 @@ class ClientAgencyConfig
       @logo_path = partner_config.logo_path
       @pay_income_days = { w2: partner_config.pay_income_days_w2, gig: partner_config.pay_income_days_gig }
       @argyle_environment = partner_config.argyle_environment || "sandbox"
+      @argyle_enabled = partner_config.argyle_enabled
+      @pinwheel_enabled = partner_config.pinwheel_enabled
+      @supported_providers = partner_config.supported_providers
+      @pinwheel_environment = partner_config.pinwheel_environment || "sandbox"
 
       @transmission_methods = partner_config.partner_transmission_methods.map do |ptm|
         config = ptm.partner_transmission_configs.each_with_object({}) do |txc, h|
