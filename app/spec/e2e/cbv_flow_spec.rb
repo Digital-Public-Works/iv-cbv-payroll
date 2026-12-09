@@ -16,7 +16,7 @@ RSpec.describe "e2e CBV flow test", :js, type: :feature do
   end
 
   it "completes the flow for an Argyle employer" do
-    raise "Argyle not in supported_providers!" unless Rails.application.config.supported_providers.include?(:argyle)
+    raise "Argyle not in configured providers!" unless PartnerConfig.where(argyle_enabled: true).exists?
 
     # /cbv/entry
     visit URI(root_url).request_uri
@@ -106,7 +106,7 @@ RSpec.describe "e2e CBV flow test", :js, type: :feature do
   end
 
   it "returns focus to the trigger button after the Argyle modal is closed without logging in" do
-    raise "Argyle not in supported_providers!" unless Rails.application.config.supported_providers.include?(:argyle)
+    raise "Argyle not in configured providers!" unless PartnerConfig.where(argyle_enabled: true).exists?
 
     # /cbv/entry
     visit URI(root_url).request_uri
@@ -145,7 +145,7 @@ RSpec.describe "e2e CBV flow test", :js, type: :feature do
   end
 
   it "closes the Argyle modal and returns focus to the trigger button when Escape is pressed" do
-    raise "Argyle not in supported_providers!" unless Rails.application.config.supported_providers.include?(:argyle)
+    raise "Argyle not in configured providers!" unless PartnerConfig.where(argyle_enabled: true).exists?
 
     # /cbv/entry
     visit URI(root_url).request_uri
@@ -179,7 +179,7 @@ RSpec.describe "e2e CBV flow test", :js, type: :feature do
   end
 
   it "ensures the back buttons work", :allow_playback_repeats do
-    raise "Argyle not in supported_providers!" unless Rails.application.config.supported_providers.include?(:argyle)
+    raise "Argyle not in configured providers!" unless PartnerConfig.where(argyle_enabled: true).exists?
 
     # /cbv/entry
     visit URI(root_url).request_uri

@@ -134,14 +134,16 @@ module E2e
       @ngrok.start_tunnel(@server_url.port)
       @logger.info "Found ngrok tunnel at #{@ngrok.tunnel_url}!"
 
-      if Rails.application.config.supported_providers.include?(:pinwheel)
+      all_supported_providers = IvCbvPayroll.client_agencies.supported_providers_all
+
+      if all_supported_providers.include?(:pinwheel)
         @pinwheel_subscription_id = PinwheelWebhookManager.new.create_subscription_if_necessary(
           @ngrok.tunnel_url,
           "#{ENV["USER"]}-e2e"
         )
       end
 
-      if Rails.application.config.supported_providers.include?(:argyle)
+      if all_supported_providers.include?(:argyle)
         @argyle_subscriptions = ArgyleWebhooksManager.new(logger: @logger).create_subscriptions_if_necessary(
           @ngrok.tunnel_url,
           "#{ENV["USER"]}-e2e"

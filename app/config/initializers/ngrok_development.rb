@@ -14,13 +14,16 @@ Rails.application.config.after_initialize do
       subscription_name = ENV["USER"]
       raise "USER environment variable not specified" unless subscription_name.present?
 
-      if Rails.application.config.supported_providers.include?(:pinwheel)
+
+      all_supported_providers = ClientAgencyConfig.instance.supported_providers_all
+
+      if all_supported_providers.include?(:pinwheel)
         # Pinwheel webhooks setup
         pinwheel_webhooks = PinwheelWebhookManager.new
         pinwheel_webhooks.create_subscription_if_necessary(tunnel_url, subscription_name)
       end
 
-      if Rails.application.config.supported_providers.include?(:argyle)
+      if all_supported_providers.include?(:argyle)
         partner_ids = PartnerConfig.order(:id).select { |c| (c.argyle_environment.presence || "sandbox") == "sandbox" }.map(&:partner_id)
         agency_id = partner_ids.include?("sandbox") ? "sandbox" : partner_ids.first
 
