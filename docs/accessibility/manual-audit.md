@@ -4,13 +4,13 @@ Automated axe checks run on every pull request (see [Automated accessibility che
 
 - **Cadence:** every 6 months
 - **Owner:** Kali, through March 2027. A platform team owner will be named after that.
-- **Performed by:** [TODO: internal owner or external vendor]
+- **Performed by:** [internal owner or external vendor]
 - **Last completed:** [date]
 - **Next due:** [date]
 
 ## Test plan
 
-Test environments, links, Argyle sandbox credentials, user scenarios, and the page dictionary live in the Verify My Income A11y Audit Manual on DPW's google drive. 
+User scenarios, test environments, links, Argyle sandbox credentials, and the page dictionary live in the Verify My Income A11y Audit Manual on DPW's google drive. 
 
 In non-production environments, the `/cbv/preview` routes render individual pages without walking the full flow.
 Use them to re-check a single page.
