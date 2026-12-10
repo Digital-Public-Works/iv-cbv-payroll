@@ -266,6 +266,8 @@ RSpec.describe Cbv::EmployerSearchesController do
                                   pinwheel_environment: "sandbox",
                                   supported_providers: %i[argyle pinwheel],
                                   id: "sandbox",
+                                  logo_path: nil,
+                                  logo_square_path: nil,
                                   default_origin: "http://example.com")
         allow(ClientAgencyConfig.instance).to receive(:[]).and_return(config)
 
