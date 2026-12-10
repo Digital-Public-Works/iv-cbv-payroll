@@ -60,17 +60,38 @@ jobs:
           app_name: ${{ contains(fromJSON('["build-repository", "database", "service", "static-assets"]'), matrix.infra_layer) && matrix.app_name || null }}
           environment: ${{ contains(fromJSON('["build-repository", "database", "service", "static-assets"]'), matrix.infra_layer) && matrix.backend_config_name || null }}
 
-      - name: Check Terraform plan
+      - name: Check Terraform plan (output suppressed)
         run: |
-          echo "::group::Initialize Terraform"
-          echo terraform -chdir="infra/${{ matrix.root_module_subdir }}" init -input=false -reconfigure -backend-config="${{ matrix.backend_config_name }}.s3.tfbackend"
-          terraform -chdir="infra/${{ matrix.root_module_subdir }}" init -input=false -reconfigure -backend-config="${{ matrix.backend_config_name }}.s3.tfbackend"
-          echo "::endgroup::"
+          module_dir="infra/${{ matrix.root_module_subdir }}"
+          log="$RUNNER_TEMP/tf.log"
+          redact() {
+            sed -E 's/arn:aws[a-zA-Z-]*:[^[:space:]"()]*/<arn>/g; s/[0-9]{12}/<account-id>/g'
+          }
+          fail() {
+            echo "::error::terraform $1 failed in ${module_dir}. Output is suppressed because this repo is public; error headlines (redacted) follow. Run it locally for details."
+            grep -E '^(│ )?Error' "$log" | redact | head -20
+            exit 1
+          }
 
-          echo "::group::Check Terraform plan"
-          echo terraform -chdir="infra/${{ matrix.root_module_subdir }}" plan -input=false -detailed-exitcode ${{ matrix.extra_params }}
-          terraform -chdir="infra/${{ matrix.root_module_subdir }}" plan -input=false -detailed-exitcode ${{ matrix.extra_params }}
-          echo "::endgroup::"
+          terraform -chdir="${module_dir}" init -input=false -no-color -reconfigure -backend-config="${{ matrix.backend_config_name }}.s3.tfbackend" > "$log" 2>&1 || fail init
+
+          rc=0
+          terraform -chdir="${module_dir}" plan -input=false -no-color -detailed-exitcode -out "$RUNNER_TEMP/drift.tfplan" ${{ matrix.extra_params }} > "$log" 2>&1 || rc=$?
+          case "$rc" in
+            0)
+              echo "No changes: ${module_dir} (${{ matrix.backend_config_name }}) matches deployed infrastructure."
+              ;;
+            2)
+              summary=$(terraform -chdir="${module_dir}" show -json "$RUNNER_TEMP/drift.tfplan" | jq -r '
+                [.resource_changes[]?.change.actions] as $a
+                | "\($a | map(select(. == ["create"])) | length) to create, \($a | map(select(. == ["update"])) | length) to update, \($a | map(select(. == ["delete","create"] or . == ["create","delete"])) | length) to re-create, \($a | map(select(. == ["delete"])) | length) to delete"')
+              echo "::error::Drift in ${module_dir} (${{ matrix.backend_config_name }}): ${summary}. Run terraform plan locally to see details."
+              exit 1
+              ;;
+            *)
+              fail plan
+              ;;
+          esac
         env:
           TF_IN_AUTOMATION: "true"
 
@@ -143,7 +164,7 @@ jobs:
             echo "Failed jobs:"
             echo "${failed_jobs}"
             echo
-            echo "Open a failed job's **Check Terraform plan** step to see the plan. Fix it by applying that layer, or by changing the code to match what is deployed."
+            echo "Each failed job's **Check Terraform plan** step shows a summary of the changes (the full plan is not logged because this repository is public). Run \`terraform plan\` locally for that layer to see details, then fix it by applying that layer or by changing the code to match what is deployed."
           } > body.md
           gh label create "${DRIFT_LABEL}" --force --color B60205 \
             --description "Opened by the infra drift check (check-infra-deploy-status.yml)"
