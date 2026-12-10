@@ -18,7 +18,8 @@ class PinwheelWebhookManager
   ]
 
   def initialize(environment = "sandbox")
-    @pinwheel = Aggregators::Sdk::PinwheelService.new(environment)
+    @environment = environment
+    @pinwheel = Aggregators::Sdk::PinwheelService.new(@environment)
   end
 
   def existing_subscriptions(name)
@@ -41,14 +42,14 @@ class PinwheelWebhookManager
     end
 
     if existing_subscription
-      Rails.logger.info "  Existing Pinwheel webhook subscription found in Pinwheel #{environment}: #{existing_subscription["url"]}"
+      Rails.logger.info "  Existing Pinwheel webhook subscription found in Pinwheel #{@environment}: #{existing_subscription["url"]}"
       remove_subscriptions(subscriptions.excluding(existing_subscription))
 
       existing_subscription["id"]
     else
       remove_subscriptions(subscriptions)
 
-      Rails.logger.info "  Registering Pinwheel webhooks for Ngrok tunnel in Pinwheel #{environment}..."
+      Rails.logger.info "  Registering Pinwheel webhooks for Ngrok tunnel in Pinwheel #{@environment}..."
       response = @pinwheel.create_webhook_subscription(WEBHOOK_EVENTS, receiver_url)
       new_webhook_subscription_id = response["data"]["id"]
       Rails.logger.info "  ✅ Set up Pinwheel webhook: #{new_webhook_subscription_id}"
