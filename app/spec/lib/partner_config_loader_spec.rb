@@ -321,6 +321,17 @@ RSpec.describe PartnerConfigLoader do
         expect(loader.errors).to include(/Settings file contains credential key 'argyle_environment'/)
       end
 
+      it "errors when the website appears in the settings file (it differs per environment)" do
+        settings = valid_yaml.except("argyle_environment", "transmission_methods") # still carries website
+        credentials = { "partner_id" => "test_partner", "argyle_environment" => "sandbox",
+                        "transmission_methods" => valid_yaml["transmission_methods"] }
+        loader = described_class.new(*write_pair(settings, credentials))
+        loader.load!
+        loader.validate!
+        expect(loader.valid?).to be false
+        expect(loader.errors).to include(/Settings file contains credential key 'website'/)
+      end
+
       it "errors when a settings key appears in the credentials file" do
         settings = valid_yaml.except("argyle_environment", "transmission_methods")
         credentials = { "partner_id" => "test_partner", "argyle_environment" => "sandbox",
@@ -669,10 +680,12 @@ RSpec.describe PartnerConfigLoader do
       # shared config -> settings
       expect(data[:settings]["name"]).to eq("Test Agency")
       expect(data[:settings]).not_to have_key("argyle_environment")
+      expect(data[:settings]).not_to have_key("website")
       expect(data[:settings]).not_to have_key("transmission_methods")
 
       # env-specific config -> credentials
       expect(data[:credentials]["argyle_environment"]).to eq("sandbox")
+      expect(data[:credentials]["website"]).to eq("https://test.example.com")
       expect(data[:credentials]["transmission_methods"][0]["method_type"]).to eq("shared_email")
       expect(data[:credentials]).not_to have_key("name")
     end
