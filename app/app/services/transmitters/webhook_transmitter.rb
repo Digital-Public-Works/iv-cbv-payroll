@@ -39,6 +39,13 @@ class Transmitters::WebhookTransmitter
     transmission_config.with_indifferent_access["contract_version"].to_s == EVENTS_CONTRACT_VERSION
   end
 
+  def self.tracking_attributes(transmission_config, event_type)
+    {
+      webhook_event_type: event_type,
+      webhook_contract_version: events_contract?(transmission_config) ? EVENTS_CONTRACT_VERSION : LEGACY_CONTRACT_VERSION
+    }
+  end
+
   def self.post_event(transmission_config, event_type:, confirmation_code:, payload:)
     config = transmission_config.with_indifferent_access
     events_contract = events_contract?(config)
