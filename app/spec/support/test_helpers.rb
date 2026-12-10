@@ -110,7 +110,6 @@ module TestHelpers
   end
 
   def override_supported_providers(new_value)
-
     PartnerConfig.find_each do |partner_config|
       if new_value == :argyle
         partner_config.update(argyle_enabled: true, pinwheel_enabled: false)

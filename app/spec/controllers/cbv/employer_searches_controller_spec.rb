@@ -257,13 +257,13 @@ RSpec.describe Cbv::EmployerSearchesController do
       it "tracks EmployerSearchDifference event when both are configured" do
         allow(MixpanelEventTrackingJob).to receive(:perform_later)
         pinwheel_stub_request_items_response
-        
+
         # Ensure both are enabled in the mock config
-        config = instance_double(ClientAgencyConfig::ClientAgency, 
-                                  argyle_enabled: true, 
-                                  pinwheel_enabled: true, 
-                                  argyle_environment: "sandbox", 
-                                  pinwheel_environment: "sandbox", 
+        config = instance_double(ClientAgencyConfig::ClientAgency,
+                                  argyle_enabled: true,
+                                  pinwheel_enabled: true,
+                                  argyle_environment: "sandbox",
+                                  pinwheel_environment: "sandbox",
                                   supported_providers: %i[argyle pinwheel],
                                   id: "sandbox",
                                   default_origin: "http://example.com")

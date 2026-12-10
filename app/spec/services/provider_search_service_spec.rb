@@ -43,14 +43,14 @@ RSpec.describe ProviderSearchService, type: :service do
         expect(results.count { |r| r.provider_name == :argyle }).to eq(5)
       end
 
-    it "merges Pinwheel results when there are no Pinwheel exact matches" do
-      results = service.search(query)
-      # Before it would have 0 pinwheel results. Now it should have all pinwheel results 
-      # because they are not in argyle results.
-      # Pinwheel stub returns 2 items in its default stub.
-      expect(results.count { |r| r.provider_name == :pinwheel }).to eq(2)
-      expect(results.count { |r| r.provider_name == :argyle }).to eq(5)
-    end
+      it "merges Pinwheel results when there are no Pinwheel exact matches" do
+        results = service.search(query)
+        # Before it would have 0 pinwheel results. Now it should have all pinwheel results
+        # because they are not in argyle results.
+        # Pinwheel stub returns 2 items in its default stub.
+        expect(results.count { |r| r.provider_name == :pinwheel }).to eq(2)
+        expect(results.count { |r| r.provider_name == :argyle }).to eq(5)
+      end
 
       # context "when there *is* an exact match in Pinwheel" do
       #   let(:query) do
@@ -88,12 +88,12 @@ RSpec.describe ProviderSearchService, type: :service do
       # pinwheel_stub_request_items_response has "Acme Payroll" and "Acme Corp"
       # Using "bob" which is a valid fixture folder for argyle stub helper.
       argyle_stub_request_employer_search_response("bob")
-      
+
       results = service.search("bob")
 
       argyle_names = results.select { |r| r.provider_name == :argyle }.map { |r| service.send(:normalize_name, r.name) }
       pinwheel_results = results.select { |r| r.provider_name == :pinwheel }
-      
+
       pinwheel_results.each do |pr|
         expect(argyle_names).not_to include(service.send(:normalize_name, pr.name))
       end
@@ -108,7 +108,7 @@ RSpec.describe ProviderSearchService, type: :service do
     end
 
     context "when only argyle is enabled in partner config" do
-      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [:argyle]) }
+      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :argyle ]) }
 
       it "returns results from argyle even if pinwheel is in supported_providers" do
         results = service.search("test")
@@ -117,7 +117,7 @@ RSpec.describe ProviderSearchService, type: :service do
     end
 
     context "when only pinwheel is enabled in partner config" do
-      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: false, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [:pinwheel]) }
+      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: false, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :pinwheel ]) }
 
       it "returns results from pinwheel even if argyle is in supported_providers" do
         # We need to make sure search doesn't find exact match in argyle if it's disabled
