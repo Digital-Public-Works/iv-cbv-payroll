@@ -11,8 +11,8 @@ require "uri"
 #                   prod.
 #   * credentials — the per-environment values that MUST differ between
 #                   environments and must never be promoted (argyle mode,
-#                   weekly report recipients, and the whole transmission_methods
-#                   block including secrets).
+#                   weekly report recipients, the agency website, and the whole
+#                   transmission_methods block including secrets).
 #
 # The two documents are fetched independently (each may be a local file path or
 # an https:// URL — mix and match is fine) and shallow-merged before validate/
@@ -23,7 +23,7 @@ class PartnerConfigLoader
 
   # Column attrs that belong in the SETTINGS document (shared across envs).
   SETTINGS_ATTRS = %w[
-    partner_id name state_name timezone domain website logo_path
+    partner_id name state_name timezone domain logo_path
     active_demo active_prod
     staff_portal_enabled generic_links_enabled invitation_links_enabled
     invitation_valid_days_default
@@ -43,7 +43,7 @@ class PartnerConfigLoader
   # `partner_id` is duplicated here purely as a pairing cross-check.
   CREDENTIAL_ATTRS = %w[
     partner_id
-    argyle_environment weekly_report_recipients
+    argyle_environment weekly_report_recipients website
   ].freeze
 
   # Structural (non-column) top-level keys, partitioned the same way.
@@ -283,7 +283,7 @@ class PartnerConfigLoader
   end
 
   # Settings only: settings columns and sections. Credentials (argyle mode,
-  # report recipients, transmission methods and their ciphertext) are left as
+  # report recipients, website, transmission methods and their ciphertext) are left as
   # they are. Used by promotion and by settings-only imports; validate against
   # the target's current credentials first.
   def apply_settings!

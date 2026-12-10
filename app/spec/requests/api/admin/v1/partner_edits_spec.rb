@@ -161,6 +161,15 @@ RSpec.describe "Admin API: editing partners", type: :request do
         expect(partner.reload.argyle_environment).to eq("production")
       end
 
+      it "allows the website, which is set per environment" do
+        patch_partner(credentials: { website: "https://prod.example.gov" })
+
+        expect(response).to have_http_status(:ok)
+        expect(json_body["credentials"]["website"]).to eq("https://prod.example.gov")
+        expect(json_body["settings"]).not_to have_key("website")
+        expect(partner.reload.website).to eq("https://prod.example.gov")
+      end
+
       it "logs the refusal" do
         allow(Rails.logger).to receive(:info).and_call_original
 
