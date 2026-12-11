@@ -86,6 +86,10 @@ module Aggregators::Sdk
       @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/identity")).body
     end
 
+    def fetch_account_api(account_id:)
+      @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}")).body
+    end
+
     def fetch_income_api(account_id:)
       @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/income")).body
     end
