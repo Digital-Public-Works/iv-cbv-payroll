@@ -157,8 +157,17 @@ RUN set -eux; \
     apt-get install --no-install-recommends -y \
       postgresql-client-17 \
       graphviz \
+      # System gpgme for the gpgme gem (see RUBY_GPGME_USE_SYSTEM_LIBRARIES below)
+      libgpgme-dev \
+      # bin/moto_sqs_queues.sh creates the local SQS queues with the AWS CLI
+      awscli \
     ; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
+# Build the gpgme gem against the system library instead of compiling its
+# bundled libgpg-error, whose configure script can't detect arm64 Linux (Docker
+# on Apple Silicon Macs) and fails with "cannot guess build type".
+ENV RUBY_GPGME_USE_SYSTEM_LIBRARIES=1
 
 RUN gem install bundler --no-document -v ${BUNDLER_VERSION} && \
     bundle config set --local without production && \
