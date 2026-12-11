@@ -89,6 +89,7 @@ module TrackEvent
   ApplicantRestartedWithGenericLinkOnTimeout = "ApplicantRestartedWithGenericLinkOnTimeout"
   ApplicantSavedPaymentDetails = "ApplicantSavedPaymentDetails"
   ApplicantSearchedForEmployer = "ApplicantSearchedForEmployer"
+  EmployerSearchDifference = "EmployerSearchDifference"
   ApplicantSelectedEmployerOrPlatformItem = "ApplicantSelectedEmployerOrPlatformItem"
   ApplicantSharedIncomeSummary = "ApplicantSharedIncomeSummary"
   ApplicantSubmittedInformationPage = "ApplicantSubmittedInformationPage"

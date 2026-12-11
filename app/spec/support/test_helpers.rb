@@ -110,11 +110,15 @@ module TestHelpers
   end
 
   def override_supported_providers(new_value)
-    old_value = Rails.application.config.supported_providers
-    Rails.application.config.supported_providers = new_value
+    PartnerConfig.find_each do |partner_config|
+      if new_value == :argyle
+        partner_config.update(argyle_enabled: true, pinwheel_enabled: false)
+      elsif new_value == :pinwheel
+        partner_config.update(pinwheel_enabled: true, argyle_enabled: false)
+      end
+    end
+
     yield
-  ensure
-    Rails.application.config.supported_providers = old_value
   end
 
   def extract_pdf_text(response)

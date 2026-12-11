@@ -22,6 +22,7 @@ export default class extends Controller {
     cbvFlowId: Number,
     headingDefault: String,
     headingResults: String,
+    supportedProviders: Array,
   }
 
   // Turbo replaces the popular-providers frame's contents on every tab
@@ -39,7 +40,7 @@ export default class extends Controller {
   }
 
   async initialize() {
-    await loadProviderResources()
+    await loadProviderResources(this.supportedProvidersValue)
   }
 
   async connect() {

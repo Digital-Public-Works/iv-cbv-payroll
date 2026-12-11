@@ -19,6 +19,7 @@ describe("EmployerSearchController", () => {
   beforeEach(() => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     document.body.appendChild(stimulusElement)
 
     vi.spyOn(stimulusElement, "addEventListener")
@@ -72,6 +73,7 @@ describe("EmployerSearchController with pinwheel", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
@@ -115,6 +117,7 @@ describe("EmployerSearchController with argyle", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")

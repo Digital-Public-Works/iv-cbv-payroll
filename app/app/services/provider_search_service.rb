@@ -17,42 +17,80 @@ class ProviderSearchService
   # 3f7b6ce9-6371-4bb8-8c2f-051c446dc55c - Veterans Affairs benefits
   BLOCKED_PINWHEEL_EMPLOYERS = %w[0bab321e-64ea-4047-8d8a-44ba283f6cd8 3f7b6ce9-6371-4bb8-8c2f-051c446dc55c]
 
-  def initialize(client_agency_id, providers: Rails.application.config.supported_providers)
+  attr_reader :search_metrics
+
+  def initialize(client_agency_id, providers: nil)
     @client_agency_config = site_config[client_agency_id]
-    @providers = providers
+    @providers = providers || @client_agency_config.supported_providers
+    @search_metrics = {}
   end
 
   def search(query = "")
-    results = []
+    argyle_promise = Concurrent::Promises.fulfilled_future([])
+    pinwheel_promise = Concurrent::Promises.fulfilled_future([])
 
     if @providers.include?(:argyle)
-      argyle_service = Aggregators::Sdk::ArgyleService.new(@client_agency_config.argyle_environment)
+      argyle_promise = Concurrent::Promises.future do
+        argyle_service = Aggregators::Sdk::ArgyleService.new(@client_agency_config.argyle_environment)
 
-      results =
-        argyle_service.employer_search(query)
-                      .fetch("results")
-                      # only include employers that are mapped by argyle.
-                      .select { |r| r["mapping_status"]&.downcase == "verified" }
-                      .map    { |r| Aggregators::ResponseObjects::SearchResult.from_argyle(r) }
+        results =
+          argyle_service.employer_search(query)
+                        .fetch("results")
+                        # only include employers that are mapped by argyle.
+                        .select { |r| r["mapping_status"]&.downcase == "verified" }
+                        .map    { |r| Aggregators::ResponseObjects::SearchResult.from_argyle(r) }
 
-      results = filter_results(results, BLOCKED_ARGYLE_EMPLOYERS)
-    end
-
-    if @providers.include?(:pinwheel) && (results.length == 0 || !any_exact_matches?(results, query))
-      pinwheel_service = Aggregators::Sdk::PinwheelService.new(@client_agency_config.pinwheel_environment)
-
-      pinwheel_results = pinwheel_service.fetch_items(q: query, supported_jobs: %w[paystubs])["data"].map do |result|
-        Aggregators::ResponseObjects::SearchResult.from_pinwheel(result)
+        filter_results(results, BLOCKED_ARGYLE_EMPLOYERS)
+      rescue StandardError => e
+        Rails.logger.error("Argyle search failed: #{e.message}")
+        []
       end
-
-      # Use Pinwheel's results if there aren't any results from Argyle, or
-      # there is an exact match from Pinwheel.
-      results = pinwheel_results if results.length == 0 || any_exact_matches?(pinwheel_results, query)
-
-      results = filter_results(results, BLOCKED_PINWHEEL_EMPLOYERS)
     end
 
-    results
+    if @providers.include?(:pinwheel)
+      pinwheel_promise = Concurrent::Promises.future do
+        pinwheel_service = Aggregators::Sdk::PinwheelService.new(@client_agency_config.pinwheel_environment)
+
+        results = pinwheel_service.fetch_items(q: query, supported_jobs: %w[paystubs])["data"].map do |result|
+          Aggregators::ResponseObjects::SearchResult.from_pinwheel(result)
+        end
+
+        filter_results(results, BLOCKED_PINWHEEL_EMPLOYERS)
+      rescue StandardError => e
+        Rails.logger.error("Pinwheel search failed: #{e.message}")
+        []
+      end
+    end
+
+    argyle_results, pinwheel_results = Concurrent::Promises.zip(argyle_promise, pinwheel_promise).value
+
+    if @providers.include?(:argyle) && @providers.include?(:pinwheel)
+      @search_metrics = calculate_metrics(argyle_results, pinwheel_results)
+    end
+
+    merge_results(argyle_results, pinwheel_results)
+  end
+
+  def merge_results(argyle_results, pinwheel_results)
+    # Merge results preferring Argyle on exact match of name
+    normalized_argyle_names = argyle_results.map { |r| normalize_name(r.name) }
+
+    unique_pinwheel_results = pinwheel_results.reject do |pr|
+      normalized_argyle_names.include?(normalize_name(pr.name))
+    end
+
+    argyle_results + unique_pinwheel_results
+  end
+
+  def calculate_metrics(argyle_results, pinwheel_results)
+    argyle_names = argyle_results.map { |r| normalize_name(r.name) }.to_set
+    pinwheel_names = pinwheel_results.map { |r| normalize_name(r.name) }.to_set
+
+    {
+      argyle_unique: (argyle_names - pinwheel_names).size,
+      pinwheel_unique: (pinwheel_names - argyle_names).size,
+      overlap: (argyle_names & pinwheel_names).size
+    }
   end
 
   def filter_results(results, blocked_employers)
@@ -108,7 +146,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1761652671/partner-logos/UKG%20Pro%20%28UltiPro%29.png",
       provider_ids: {
-        argyle: "item_000041140"
+        argyle: "item_000041140",
+        pinwheel: "a6512ce4-d9ca-4113-b732-39c363520a83"
       }
     },
     {
@@ -143,7 +182,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1631708654/partner-logos/isolved_grouping.png",
       provider_ids: {
-        argyle: "item_000020847"
+        argyle: "item_000020847",
+        pinwheel: "3816f743-88ff-4a7e-b587-64aee6f4917f"
       }
     },
     {
@@ -151,7 +191,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1618406825/partner-logos/intuit_quickbooks.png",
       provider_ids: {
-        argyle: "item_000020670"
+        argyle: "item_000020670",
+        pinwheel: "3816f743-88ff-4a7e-b587-64aee6f4917f"
       }
     },
     {
@@ -159,7 +200,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1734620893/partner-logos/dayforcehcm.png",
       provider_ids: {
-        argyle: "item_000011368"
+        argyle: "item_000011368",
+        pinwheel: "0c271780-fd19-43e0-a721-89228bb5fc5e"
       }
     },
     {
@@ -167,7 +209,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1594718493/partner-logos/gusto_platform.png",
       provider_ids: {
-        argyle: "item_000017821"
+        argyle: "item_000017821",
+        pinwheel: "4475fef1-018d-43b8-92cb-bd548f8fd278"
       }
     },
     {
@@ -175,7 +218,8 @@ class ProviderSearchService
       response_type: "platform",
       logo_url: "https://res.cloudinary.com/argyle-media/image/upload/v1761574859/partner-logos/UKG%20Ready.png",
       provider_ids: {
-        argyle: "item_000041131"
+        argyle: "item_000041131",
+        pinwheel: "a6512ce4-d9ca-4113-b732-39c363520a83"
       }
     },
     {

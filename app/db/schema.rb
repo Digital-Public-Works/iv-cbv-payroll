@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_15_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_203256) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -159,6 +159,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_15_120000) do
     t.boolean "weekly_report_enabled", default: false, null: false
     t.text "weekly_report_recipients"
     t.string "weekly_report_variant"
+    t.boolean "argyle_enabled", default: true, null: false
+    t.boolean "pinwheel_enabled", default: false, null: false
+    t.string "pinwheel_environment"
     t.index ["partner_id"], name: "index_partner_configs_on_partner_id", unique: true
   end
 
