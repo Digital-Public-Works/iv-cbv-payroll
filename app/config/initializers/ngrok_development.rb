@@ -4,7 +4,9 @@ Rails.application.config.after_initialize do
   # Only run this when running the Rails server in development
   if Rails.env.development? && defined?(::Rails::Server)
     begin
-      tunnels_json = Net::HTTP.get(URI("http://127.0.0.1:4040/api/tunnels"))
+      # NGROK_API_URL points at an ngrok container when running in Docker
+      ngrok_api_url = ENV.fetch("NGROK_API_URL", "http://127.0.0.1:4040")
+      tunnels_json = Net::HTTP.get(URI("#{ngrok_api_url}/api/tunnels"))
       tunnels = JSON.parse(tunnels_json)["tunnels"]
       tunnel_url = tunnels.first["public_url"]
       Rails.logger.info "Found ngrok tunnel at #{tunnel_url}!"
