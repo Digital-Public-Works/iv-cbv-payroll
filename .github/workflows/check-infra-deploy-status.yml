@@ -2,6 +2,12 @@
 # infrastructure code configuration matches the actual state of the infrastructure.
 # It does this by checking that Terraform plans show an empty diff (no changes)
 # across all root modules and backend configurations.
+#
+# Which code each layer is compared against:
+# - app/service: the environment's release branch (release-demo, release-prod,
+#   release-a11y). Comparing to the release branch ensures that changes that are
+#   merged to main but not yet released are not reported as drift.
+# - Every other layer: the branch this workflow runs on (main when scheduled).
 name: Check infra deploy status
 
 on:
@@ -47,8 +53,20 @@ jobs:
       contents: read
       id-token: write
 
+    env:
+      # Service layers are checked against the release branch that deploys them; an
+      # empty value checks out the branch this workflow runs on.
+      CODE_REF: ${{ matrix.infra_layer == 'service' && format('release-{0}', matrix.backend_config_name) || '' }}
+
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CODE_REF }}
+      - name: Record the code being checked
+        run: |
+          line="${{ matrix.root_module_subdir }} ${{ matrix.backend_config_name }}: checked against ${CODE_REF:-${GITHUB_REF_NAME}} at $(git rev-parse --short HEAD)"
+          echo "${line}"
+          echo "${line}" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Terraform
         uses: ./.github/actions/setup-terraform
 
@@ -144,6 +162,7 @@ jobs:
             echo "${failed_jobs}"
             echo
             echo "Open a failed job's **Check Terraform plan** step to see the plan. Fix it by applying that layer, or by changing the code to match what is deployed."
+            echo "Service layers are compared against their release branch (release-demo, release-prod, release-a11y); every other layer is compared against ${REF_NAME}."
           } > body.md
           gh label create "${DRIFT_LABEL}" --force --color B60205 \
             --description "Opened by the infra drift check (check-infra-deploy-status.yml)"
