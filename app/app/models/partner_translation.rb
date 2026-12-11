@@ -8,9 +8,9 @@ class PartnerTranslation < ApplicationRecord
   after_save :expire_cache
   after_destroy :expire_cache
 
-    def self.cache_key_for(partner_config_id, locale, translation_key)
+  def self.cache_key_for(partner_config_id, locale, translation_key)
     "partner_translation/#{partner_config_id}/#{locale}/#{translation_key}"
-  end
+end
 
   def self.expire_cache_for_partner(partner_config)
     Rails.cache.delete("partner_config/#{partner_config.partner_id}")
