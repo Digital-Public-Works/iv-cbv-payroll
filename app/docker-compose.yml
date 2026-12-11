@@ -25,7 +25,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    env_file: .env.development.local
+    # Optional: local overrides. Rails also loads .env.local and the other
+    # dotenv files itself, since the app directory is mounted into the container.
+    env_file:
+      - path: .env.development.local
+        required: false
     environment:
       - DOCKERIZED=true
       - DB_HOST=postgres
@@ -39,6 +43,10 @@ services:
       - 1234:1234
     volumes:
       - ./:/rails
+      # Files the app reads or writes outside the app directory: db:migrate
+      # regenerates the database diagram into ../docs/app/rendered (see
+      # .erdconfig), and specs load the partner config fixtures in ../docs/app.
+      - ../docs:/docs
       # Use named volumes for directories that the container should use the guest
       # machine's dir instead of the host machine's dir, which may be divergent.
       # This is especially true for any dependency or temp directories.
