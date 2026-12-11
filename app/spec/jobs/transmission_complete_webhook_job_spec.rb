@@ -59,16 +59,14 @@ RSpec.describe TransmissionCompleteWebhookJob, type: :job do
         nil,
         hash_including(
           cbv_flow_id: cbv_flow.id,
-          transmission_method: "webhook",
           completed_cbv_flow_transmission_id: transmission.id,
-          completed_transmission_method: "sftp",
           seconds_since_shared: kind_of(Integer),
           webhook_event_type: "TransmissionComplete",
           webhook_contract_version: "2"
         )
       ).once
       expect(fake_event_logger).to have_received(:track)
-        .with("WebhookEventTriggered", nil, hash_excluding(:cbv_flow_transmission_id))
+        .with("WebhookEventTriggered", nil, hash_excluding(:cbv_flow_transmission_id, :transmission_method, :completed_transmission_method))
     end
 
     it "is not tracked when the partner rejects the event" do
