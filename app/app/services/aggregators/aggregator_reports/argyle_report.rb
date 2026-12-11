@@ -5,8 +5,6 @@ module Aggregators::AggregatorReports
     include ActiveModel::Validations::Callbacks
     include Warnable
 
-    class NoValidAccountsError < StandardError; end
-    class PaystubLimitExceededError < StandardError; end
 
     DISCONNECTED_STATES = %w[disconnected]
 
@@ -19,27 +17,26 @@ module Aggregators::AggregatorReports
       super(**params)
       @argyle_service = argyle_service
       @log_paystub_hours = log_paystub_hours
+      @assumes_account_only_maps_to_one_employment = false
     end
 
     def fetch
       return false unless is_ready_to_fetch?
 
-      discard_accounts_missing_in_argyle
+      discard_accounts_missing_in_aggregator
       raise NoValidAccountsError, "All Argyle accounts have been removed or disconnected" if @payroll_accounts.empty?
       fetch_report_data
     end
 
     private
 
-    def discard_accounts_missing_in_argyle
+    def discard_accounts_missing_in_aggregator
       @payroll_accounts = @payroll_accounts.reject do |payroll_account|
-        next false unless payroll_account.is_a?(PayrollAccount::Argyle)
-
-        missing = account_missing_in_argyle?(payroll_account)
+        missing = account_missing?(payroll_account)
         if missing
           Rails.logger.info(
-            "ArgyleReport: discarding payroll_account #{payroll_account.id} " \
-            "(aggregator_account_id=#{payroll_account.aggregator_account_id}) — no longer present/connected in Argyle"
+            "#{self.class.name}: discarding payroll_account #{payroll_account.id} " \
+            "(aggregator_account_id=#{payroll_account.aggregator_account_id}) — no longer present/connected"
           )
           payroll_account.discard!
         end
@@ -52,7 +49,9 @@ module Aggregators::AggregatorReports
       @prefetched_accounts ||= {}
     end
 
-    def account_missing_in_argyle?(payroll_account)
+    def account_missing?(payroll_account)
+      return false unless payroll_account.is_a?(PayrollAccount::Argyle)
+
       account_json = @argyle_service.fetch_account_api(account: payroll_account.aggregator_account_id)
       # Keep the response so fetch_report_data_for_account doesn't request it again.
       prefetched_accounts[payroll_account.aggregator_account_id] = account_json
@@ -91,7 +90,7 @@ module Aggregators::AggregatorReports
         from_start_date: from_date,
         to_start_date: to_date
       )
-      check_paystub_volume(paystubs_json, payroll_account)
+      check_paystub_volume(paystubs_json["results"].size, payroll_account)
       gigs_json = @argyle_service.fetch_gigs_api(
         account: payroll_account.aggregator_account_id,
         from_start_datetime: from_date,
@@ -115,39 +114,6 @@ module Aggregators::AggregatorReports
           warnings: self.warnings.full_messages.join(", ")
         })
       end
-    end
-
-    # Guardrail against retrieving an anomalously large number of paystubs for a
-    # single account. The cap is set high enough that legitimate gig workers
-    # with frequent cashouts should never reach it; reaching it signals a data
-    # anomaly that we want surfaced in New Relic.
-    #
-    # This is observability only — we do not raise, so the applicant can still
-    # continue and finish the flow, but we will want to look into why it happened.
-    def check_paystub_volume(paystubs_json, payroll_account)
-      max_paystubs = max_paystubs_per_account
-      return if max_paystubs.nil? || max_paystubs <= 0
-
-      paystub_count = paystubs_json["results"].size
-      return if paystub_count < max_paystubs
-
-      error = PaystubLimitExceededError.new(
-        "Retrieved #{paystub_count} paystubs for account " \
-        "#{payroll_account.aggregator_account_id}, reaching the max of #{max_paystubs} " \
-        "(#{@fetched_days} lookback days)"
-      )
-      Rails.logger.error(error.message)
-      NewRelic::Agent.notice_error(error, custom_params: {
-        cbv_flow_id: payroll_account&.cbv_flow_id,
-        aggregator_account_id: payroll_account.aggregator_account_id,
-        paystub_count: paystub_count,
-        max_paystubs: max_paystubs,
-        lookback_days: @fetched_days
-      })
-    end
-
-    def max_paystubs_per_account
-      Rails.application.config.max_paystubs_per_account
     end
 
     def transform_identities(identities_json)
@@ -185,10 +151,6 @@ module Aggregators::AggregatorReports
           self.warnings.add(:hours, "Invalid value received for hours (paystub: #{ps['id']}")
         end
       end
-    end
-
-    def valid_hours_value?(hours)
-      hours.blank? || (-10_000..10_000).cover?(Float(hours, exception: false))
     end
 
     def transform_gigs(gigs_json)

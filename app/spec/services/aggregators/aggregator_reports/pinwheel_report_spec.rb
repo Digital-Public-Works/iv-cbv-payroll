@@ -48,6 +48,60 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
   end
 
   describe '#fetch' do
+    context 'when an account is not fully synced' do
+      before do
+        allow(payroll_account).to receive(:has_fully_synced?).and_return(false)
+      end
+
+      it 'returns false and does not fetch' do
+        expect(report.fetch).to be false
+        expect(pinwheel_service).not_to have_received(:fetch_identity_api)
+      end
+    end
+
+    context 'when an account is no longer in Pinwheel' do
+      let(:not_found_response) { { "data" => { "connection" => false, "monitoring_status" => "customer_disabled" } } }
+
+      before do
+        allow(pinwheel_service).to receive(:fetch_account_api).with(account_id: account).and_return(not_found_response)
+        allow(payroll_account).to receive(:discard!)
+      end
+
+      it 'discards the account and raises NoValidAccountsError' do
+        expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::PinwheelReport::NoValidAccountsError)
+        expect(payroll_account).to have_received(:discard!)
+      end
+    end
+
+    context 'with invalid paystub hours' do
+      let(:paystubs_with_bad_hours) do
+        {
+          "data" => [
+            {
+              "id" => "ps_1",
+              "earnings" => [
+                { "hours" => "invalid", "category" => "salary" }
+              ]
+            }
+          ]
+        }
+      end
+
+      before do
+        allow(pinwheel_service).to receive(:fetch_paystubs_api).and_return(paystubs_with_bad_hours)
+        allow(NewRelic::EventLogger).to receive(:track)
+      end
+
+      it 'adds a warning and tracks the event' do
+        report.fetch
+        expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_1\)/)
+        expect(NewRelic::EventLogger).to have_received(:track).with(
+          TrackEvent::PinwheelDataUnexpectedHours,
+          hash_including(warnings: include("Hours Invalid value received for hours (paystub: ps_1)"))
+        )
+      end
+    end
+
     it 'calls the expected API\'s for each payroll account' do
       report.fetch
       expect(pinwheel_service).to have_received(:fetch_identity_api).with(account_id: account).exactly(1).times

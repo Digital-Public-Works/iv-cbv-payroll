@@ -3,8 +3,11 @@ module Aggregators::AggregatorReports
   class AggregatorReport
     include Cbv::MonthlySummaryHelper
 
+    class NoValidAccountsError < StandardError; end
+    class PaystubLimitExceededError < StandardError; end
+
     attr_accessor :fetched_days
-    attr_reader :payroll_accounts, :identities, :incomes, :employments, :gigs, :paystubs
+    attr_reader :payroll_accounts, :identities, :incomes, :employments, :gigs, :paystubs, :assumes_account_only_maps_to_one_employment
 
     # if any of the items are replaced, clear the cache of the previous copy of that data
     %i[payroll_accounts identities incomes employments gigs paystubs].each do |attribute|
@@ -58,7 +61,7 @@ module Aggregators::AggregatorReports
 
     def build_account_report(account_id)
       account_employment = pick_employment(@employments, @paystubs, account_id)
-      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id)
+      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id, assumes_account_only_maps_to_one_employment)
 
       # Note that, once we filter by employment match, we do not yet have a good solution for displaying multiple
       # incomes or identities at this time. We just take the first.
@@ -79,8 +82,8 @@ module Aggregators::AggregatorReports
     def notify_flagged_paystubs(paystubs_to_report)
       paystubs_to_report.each do |paystub|
         event_logger.track(TrackEvent::ApplicantPaystubHasNullEmploymentID, nil,
-          time: Time.now.to_i,
-          paystub_id: paystub&.id
+                           time: Time.now.to_i,
+                           paystub_id: paystub&.id
         )
       end
     end
@@ -195,34 +198,34 @@ module Aggregators::AggregatorReports
 
       @payroll_accounts
         .each_with_object({}) do |payroll_account, hash|
-          account_id = payroll_account.aggregator_account_id
-          account_report = find_account_report(account_id)
-          paystubs = account_report.paystubs
-          gigs = account_report.gigs
-          extracted_dates = extract_dates(paystubs, gigs)
-          months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
+        account_id = payroll_account.aggregator_account_id
+        account_report = find_account_report(account_id)
+        paystubs = account_report.paystubs
+        gigs = account_report.gigs
+        extracted_dates = extract_dates(paystubs, gigs)
+        months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
 
-          # Group paystubs and gigs by month
-          hash[account_id] ||= months.each_with_object({}) do |month, result|
-            month_string = month.strftime("%Y-%m")
-            month_beginning = month.beginning_of_month
-            month_end = month.end_of_month
+        # Group paystubs and gigs by month
+        hash[account_id] ||= months.each_with_object({}) do |month, result|
+          month_string = month.strftime("%Y-%m")
+          month_beginning = month.beginning_of_month
+          month_end = month.end_of_month
 
-            paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
-            gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
-            extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
+          paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
+          gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
+          extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
 
-            result[month_string] = {
-              paystubs: paystubs_in_month,
-              gigs: gigs_in_month,
-              accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
-              total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
-              total_w2_hours: paystubs_in_month.sum { | paystub | paystub.hours.to_f },
-              total_mileage: total_miles(gigs_in_month),
-              partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
-            }
-          end
+          result[month_string] = {
+            paystubs: paystubs_in_month,
+            gigs: gigs_in_month,
+            accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
+            total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
+            total_w2_hours: paystubs_in_month.sum { |paystub| paystub.hours.to_f },
+            total_mileage: total_miles(gigs_in_month),
+            partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
+          }
         end
+      end
     end
 
     def total_miles(gigs)
@@ -271,6 +274,34 @@ module Aggregators::AggregatorReports
       Argyle::BasePayRateConsistencyChecker.new(income: @incomes.first, paystubs: paystubs_in_range).match?
     end
 
+    def max_paystubs_per_account
+      Rails.application.config.max_paystubs_per_account
+    end
+
+    def valid_hours_value?(hours)
+      hours.blank? || (-10_000..10_000).cover?(Float(hours, exception: false))
+    end
+
+    def check_paystub_volume(paystub_count, payroll_account)
+      max_paystubs = max_paystubs_per_account
+      return if max_paystubs.nil? || max_paystubs <= 0
+      return if paystub_count < max_paystubs
+
+      error = PaystubLimitExceededError.new(
+        "Retrieved #{paystub_count} paystubs for account " \
+        "#{payroll_account.aggregator_account_id}, reaching the max of #{max_paystubs} " \
+        "(#{@fetched_days} lookback days)"
+      )
+      Rails.logger.error(error.message)
+      NewRelic::Agent.notice_error(error, custom_params: {
+        cbv_flow_id: payroll_account&.cbv_flow_id,
+        aggregator_account_id: payroll_account.aggregator_account_id,
+        paystub_count: paystub_count,
+        max_paystubs: max_paystubs,
+        lookback_days: @fetched_days
+      })
+    end
+
     private
 
     def account_report_cache
@@ -281,10 +312,15 @@ module Aggregators::AggregatorReports
       @account_report_cache = nil
     end
 
-    def employment_filter_for(account_id, employment_matching_id)
-      # Create a filter that filters any entities that don't match the account id and the employment id.
-      lambda do |item|
-        item.account_id == account_id && item.employment_id == employment_matching_id
+    def employment_filter_for(account_id, employment_matching_id, assumes_account_only_maps_to_one_employment)
+      if assumes_account_only_maps_to_one_employment
+        lambda do |item|
+          item.account_id == account_id
+        end
+      else
+        lambda do |item|
+          item.account_id == account_id && item.employment_id == employment_matching_id
+        end
       end
     end
 

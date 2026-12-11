@@ -60,22 +60,22 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
     end
 
     it "surfaces an over-cap count to New Relic WITHOUT raising (report generation continues)" do
-      over_cap = { "results" => Array.new(10) { {} } } # 10 >= cap(10) -> fires
+      over_cap_count = 10 # cap(10) -> fires
 
       expect {
-        report.send(:check_paystub_volume, over_cap, payroll_account)
+        report.send(:check_paystub_volume, over_cap_count, payroll_account)
       }.not_to raise_error
 
       expect(NewRelic::Agent).to have_received(:notice_error).with(
-        an_instance_of(Aggregators::AggregatorReports::ArgyleReport::PaystubLimitExceededError),
+        an_instance_of(Aggregators::AggregatorReports::AggregatorReport::PaystubLimitExceededError),
         custom_params: hash_including(paystub_count: 10, max_paystubs: 10, lookback_days: 5)
       )
     end
 
     it "does nothing when the count is under the cap" do
-      under_cap = { "results" => Array.new(3) { {} } } # 3 < cap(10)
+      under_cap_count = 3 # 3 < cap(10)
 
-      report.send(:check_paystub_volume, under_cap, payroll_account)
+      report.send(:check_paystub_volume, under_cap_count, payroll_account)
 
       expect(NewRelic::Agent).not_to have_received(:notice_error)
     end
@@ -84,7 +84,7 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
       let(:max_paystubs_per_account) { nil }
 
       it "does not report regardless of the paystub count" do
-        report.send(:check_paystub_volume, { "results" => Array.new(50_000) { {} } }, payroll_account)
+        report.send(:check_paystub_volume, 50_000, payroll_account)
 
         expect(NewRelic::Agent).not_to have_received(:notice_error)
       end
@@ -94,7 +94,7 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
       let(:max_paystubs_per_account) { 1000 }
 
       it "does not trip for a gig worker with many frequent cashouts" do
-        report.send(:check_paystub_volume, { "results" => Array.new(999) { {} } }, payroll_account)
+        report.send(:check_paystub_volume, 999, payroll_account)
 
         expect(NewRelic::Agent).not_to have_received(:notice_error)
       end
