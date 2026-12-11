@@ -15,6 +15,31 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - .docker/db/init-postgres.sql:/docker-entrypoint-initdb.d/init-postgres.sql
 
+  # Local stand-in for AWS SQS. Natively, bin/moto_run.sh starts this from a
+  # Python virtualenv; in Docker it runs as its own service.
+  moto:
+    image: motoserver/moto:5.2.6
+    command: ["-p", "3456"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3456/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Public tunnel so Argyle can send webhooks to the local app. Optional: start
+  # it with `docker compose --profile webhooks up -d app_rails`, after adding
+  # NGROK_AUTHTOKEN=... (https://dashboard.ngrok.com/get-started/your-authtoken)
+  # to .env.local.
+  ngrok:
+    image: ngrok/ngrok:3
+    profiles: ["webhooks"]
+    command: ["http", "app_rails:3000", "--log", "stdout"]
+    env_file:
+      - path: .env.local
+        required: false
+    ports:
+      - 4040:4040
+
   # Rails app
   # Configured for "development" RAILS_ENV
   app_rails:
@@ -25,6 +50,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      moto:
+        condition: service_healthy
+      ngrok:
+        condition: service_started
+        required: false
     # Optional: local overrides. Rails also loads .env.local and the other
     # dotenv files itself, since the app directory is mounted into the container.
     env_file:
@@ -38,6 +68,13 @@ services:
       - DB_PASSWORD=secret123
       - RAILS_BINDING=0.0.0.0
       - RAILS_ENV=development
+      # Run web, asset watchers and the worker; moto and ngrok are services above.
+      - PROCFILE=Procfile.docker
+      - AWS_SQS_ENDPOINT=http://moto:3456
+      - SQS_ENDPOINT=http://moto:3456
+      - NGROK_API_URL=http://ngrok:4040
+      # Names the Argyle webhook subscription (see config/initializers/ngrok_development.rb)
+      - USER=${USER:-docker}
     ports:
       - 3000:3000
       - 1234:1234

@@ -159,6 +159,8 @@ RUN set -eux; \
       graphviz \
       # System gpgme for the gpgme gem (see RUBY_GPGME_USE_SYSTEM_LIBRARIES below)
       libgpgme-dev \
+      # bin/moto_sqs_queues.sh creates the local SQS queues with the AWS CLI
+      awscli \
     ; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
