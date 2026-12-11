@@ -30,7 +30,12 @@ export const loadPinwheelResource = async () => {
   })
 }
 
-export const loadProviderResources = async () => {
-  await loadArgyleResource()
-  await loadPinwheelResource()
+export const loadProviderResources = async (supportedProviders: string[]) => {
+  if (supportedProviders.includes("argyle")) {
+    await loadArgyleResource()
+  }
+
+  if (supportedProviders.includes("pinwheel")) {
+    await loadPinwheelResource()
+  }
 }
