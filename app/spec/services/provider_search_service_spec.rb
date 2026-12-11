@@ -169,6 +169,28 @@ RSpec.describe ProviderSearchService, type: :service do
     end
   end
 
+  describe "#normalize_name" do
+    it "removes spaces" do
+      expect(service.send(:normalize_name, "Wal Mart")).to eq("walmart")
+    end
+
+    it "keeps hyphens" do
+      expect(service.send(:normalize_name, "Wal-Mart")).to eq("wal-mart")
+    end
+
+    it "keeps other special characters except spaces" do
+      expect(service.send(:normalize_name, "Wal-Mart, LLC")).to eq("wal-mart,llc")
+    end
+
+    it "downcases the name" do
+      expect(service.send(:normalize_name, "WALMART")).to eq("walmart")
+    end
+
+    it "distinguishes between walmart and wal-mart" do
+      expect(service.send(:normalize_name, "walmart")).not_to eq(service.send(:normalize_name, "wal-mart"))
+    end
+  end
+
   # # TODO: These test would be more effective once the top providers are being loaded from config so we could create
   # # a config that sets up specific test cases around having pinwheel/argyle/both ids
   describe '#top_aggregator_options' do

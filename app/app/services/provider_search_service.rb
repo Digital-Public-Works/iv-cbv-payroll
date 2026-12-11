@@ -153,8 +153,8 @@ class ProviderSearchService
   end
 
   def normalize_name(name)
-    # "Wal-Mart, LLC" => "walmartllc"
-    name.downcase.gsub(/[^0-9a-z]+/, "")
+    # "Wal-Mart, LLC" => "wal-mart,llc"
+    name.downcase.gsub(/\s+/, "")
   end
 
   TOP_PROVIDERS = [
