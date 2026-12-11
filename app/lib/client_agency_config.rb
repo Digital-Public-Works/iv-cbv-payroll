@@ -321,6 +321,8 @@ class ClientAgencyConfig
       state_name
       partner_identifier_name
       supported_providers
+      percent_pinwheel
+      percent_argyle
     ])
 
     def initialize(partner_config)
@@ -399,6 +401,8 @@ class ClientAgencyConfig
         partner_config.include_paystubs
       @state_name = partner_config.respond_to?(:state_name) ? partner_config.state_name : nil
       @partner_identifier_name = partner_config.partner_identifier_name
+      @percent_pinwheel = partner_config.percent_pinwheel
+      @percent_argyle = partner_config.percent_argyle
 
       raise ArgumentError.new("Client Agency missing id") if @id.blank?
       raise ArgumentError.new("Client Agency #{@id} missing required attribute `timezone`") if @timezone.blank?

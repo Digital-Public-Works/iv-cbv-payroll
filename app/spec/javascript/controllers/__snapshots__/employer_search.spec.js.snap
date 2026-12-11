@@ -18,11 +18,12 @@ exports[`EmployerSearchController multiple instances on same page! > calls track
 [
   "ApplicantSelectedEmployerOrPlatformItem",
   {
-    "is_default_option": "false",
+    "is_default_option": false,
     "item_id": "test-uuid-1",
     "item_name": "ACME corp",
     "item_type": "employer",
     "locale": "en",
+    "only_provider_available": false,
     "provider_name": "pinwheel",
   },
 ]
@@ -40,11 +41,12 @@ exports[`EmployerSearchController with argyle > calls trackUserAction with data 
 [
   "ApplicantSelectedEmployerOrPlatformItem",
   {
-    "is_default_option": "false",
+    "is_default_option": false,
     "item_id": "uuid",
     "item_name": "test-name",
     "item_type": "employer",
     "locale": "en",
+    "only_provider_available": true,
     "provider_name": "argyle",
   },
 ]
@@ -67,11 +69,12 @@ exports[`EmployerSearchController with pinwheel > calls trackUserAction with dat
 [
   "ApplicantSelectedEmployerOrPlatformItem",
   {
-    "is_default_option": "false",
+    "is_default_option": false,
     "item_id": "uuid",
     "item_name": "test-name",
     "item_type": "employer",
     "locale": "en",
+    "only_provider_available": true,
     "provider_name": "pinwheel",
   },
 ]

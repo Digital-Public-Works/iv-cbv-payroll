@@ -10,6 +10,7 @@ export interface RequestData {
   responseType: string
   id: string
   isDefaultOption: boolean
+  onlyProviderAvailable: boolean
   providerName: string
   name: string
 }

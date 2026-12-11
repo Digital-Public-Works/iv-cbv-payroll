@@ -256,6 +256,7 @@ exports[`ArgyleModalAdapter > open > calls track user action 1`] = `
     "item_name": "test-name",
     "item_type": "response-type",
     "locale": "en",
+    "only_provider_available": undefined,
     "provider_name": "pinwheel",
   },
 ]
