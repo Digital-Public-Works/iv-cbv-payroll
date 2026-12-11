@@ -26,31 +26,44 @@ class ProviderSearchService
   end
 
   def search(query = "")
-    argyle_results = []
-    pinwheel_results = []
+    argyle_thread = nil
+    pinwheel_thread = nil
 
     if @providers.include?(:argyle)
-      argyle_service = Aggregators::Sdk::ArgyleService.new(@client_agency_config.argyle_environment)
+      argyle_thread = Thread.new do
+        argyle_service = Aggregators::Sdk::ArgyleService.new(@client_agency_config.argyle_environment)
 
-      argyle_results =
-        argyle_service.employer_search(query)
-                      .fetch("results")
-                      # only include employers that are mapped by argyle.
-                      .select { |r| r["mapping_status"]&.downcase == "verified" }
-                      .map    { |r| Aggregators::ResponseObjects::SearchResult.from_argyle(r) }
+        results =
+          argyle_service.employer_search(query)
+                        .fetch("results")
+                        # only include employers that are mapped by argyle.
+                        .select { |r| r["mapping_status"]&.downcase == "verified" }
+                        .map    { |r| Aggregators::ResponseObjects::SearchResult.from_argyle(r) }
 
-      argyle_results = filter_results(argyle_results, BLOCKED_ARGYLE_EMPLOYERS)
+        filter_results(results, BLOCKED_ARGYLE_EMPLOYERS)
+      rescue StandardError => e
+        Rails.logger.error("Argyle search failed: #{e.message}")
+        []
+      end
     end
 
     if @providers.include?(:pinwheel)
-      pinwheel_service = Aggregators::Sdk::PinwheelService.new(@client_agency_config.pinwheel_environment)
+      pinwheel_thread = Thread.new do
+        pinwheel_service = Aggregators::Sdk::PinwheelService.new(@client_agency_config.pinwheel_environment)
 
-      pinwheel_results = pinwheel_service.fetch_items(q: query, supported_jobs: %w[paystubs])["data"].map do |result|
-        Aggregators::ResponseObjects::SearchResult.from_pinwheel(result)
+        results = pinwheel_service.fetch_items(q: query, supported_jobs: %w[paystubs])["data"].map do |result|
+          Aggregators::ResponseObjects::SearchResult.from_pinwheel(result)
+        end
+
+        filter_results(results, BLOCKED_PINWHEEL_EMPLOYERS)
+      rescue StandardError => e
+        Rails.logger.error("Pinwheel search failed: #{e.message}")
+        []
       end
-
-      pinwheel_results = filter_results(pinwheel_results, BLOCKED_PINWHEEL_EMPLOYERS)
     end
+
+    argyle_results = argyle_thread&.value || []
+    pinwheel_results = pinwheel_thread&.value || []
 
     if @providers.include?(:argyle) && @providers.include?(:pinwheel)
       @search_metrics = calculate_metrics(argyle_results, pinwheel_results)
