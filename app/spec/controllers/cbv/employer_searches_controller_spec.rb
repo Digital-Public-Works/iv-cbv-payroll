@@ -264,6 +264,8 @@ RSpec.describe Cbv::EmployerSearchesController do
                                   pinwheel_enabled: true,
                                   argyle_environment: "sandbox",
                                   pinwheel_environment: "sandbox",
+                                  percent_pinwheel: 50,
+                                  percent_argyle: 50,
                                   supported_providers: %i[argyle pinwheel],
                                   id: "sandbox",
                                   logo_path: nil,

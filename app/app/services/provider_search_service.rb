@@ -20,6 +20,7 @@ class ProviderSearchService
   attr_reader :search_metrics
 
   def initialize(client_agency_id, providers: nil)
+    @client_agency_id = client_agency_id
     @client_agency_config = site_config[client_agency_id]
     @providers = providers || @client_agency_config.supported_providers
     @search_metrics = {}
@@ -68,18 +69,41 @@ class ProviderSearchService
       @search_metrics = calculate_metrics(argyle_results, pinwheel_results)
     end
 
-    merge_results(argyle_results, pinwheel_results)
+    results = merge_results(argyle_results, pinwheel_results)
+    set_only_provider_available_attribute(results, argyle_results, pinwheel_results)
+    results
+  end
+
+  def set_only_provider_available_attribute(results, argyle_results, pinwheel_results)
+    argyle_names = argyle_results.map { |r| normalize_name(r.name) }.to_set
+    pinwheel_names = pinwheel_results.map { |r| normalize_name(r.name) }.to_set
+    overlap_names = argyle_names & pinwheel_names
+
+    results.each do |result|
+      result.only_provider_available = overlap_names.exclude?(normalize_name(result.name))
+    end
   end
 
   def merge_results(argyle_results, pinwheel_results)
-    # Merge results preferring Argyle on exact match of name
-    normalized_argyle_names = argyle_results.map { |r| normalize_name(r.name) }
+    # Merge results preferring one provider based on client agency config when both are available
+    percent_pinwheel = site_config[@client_agency_id]&.percent_pinwheel || 0
 
-    unique_pinwheel_results = pinwheel_results.reject do |pr|
-      normalized_argyle_names.include?(normalize_name(pr.name))
+    # Group results by normalized name
+    argyle_map = argyle_results.index_by { |r| normalize_name(r.name) }
+    pinwheel_map = pinwheel_results.index_by { |r| normalize_name(r.name) }
+
+    all_normalized_names = (argyle_map.keys + pinwheel_map.keys).uniq
+
+    all_normalized_names.map do |name|
+      if argyle_map.key?(name) && pinwheel_map.key?(name)
+        # Coin flip based on percentages
+        rand(1..100) <= percent_pinwheel ? pinwheel_map[name] : argyle_map[name]
+      elsif argyle_map.key?(name)
+        argyle_map[name]
+      else
+        pinwheel_map[name]
+      end
     end
-
-    argyle_results + unique_pinwheel_results
   end
 
   def calculate_metrics(argyle_results, pinwheel_results)
@@ -99,12 +123,23 @@ class ProviderSearchService
 
   # TODO: this data should be loading from a config file instead of from hardcoded arrays within this file - see FFS-2661
   def top_aggregator_options(type)
-    case type
-    when "payroll"
-      Aggregators::ResponseObjects::SearchResult.from_aggregator_options(TOP_PROVIDERS, @providers)
-    when "employer"
-      Aggregators::ResponseObjects::SearchResult.from_aggregator_options(TOP_EMPLOYERS, @providers)
-    end
+    percent_pinwheel = site_config[@client_agency_id]&.percent_pinwheel || 0
+    items = case type
+            when "payroll"
+              TOP_PROVIDERS
+            when "employer"
+              TOP_EMPLOYERS
+            end
+
+    return nil unless items
+
+    results = Aggregators::ResponseObjects::SearchResult.from_aggregator_options(
+      items,
+      @providers,
+      percent_pinwheel: percent_pinwheel
+    )
+
+    results
   end
 
   private

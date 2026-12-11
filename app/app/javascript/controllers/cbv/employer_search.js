@@ -196,7 +196,7 @@ export default class extends Controller {
 
   async select(event) {
     this.disableButtons()
-    const { responseType, id, name, isDefaultOption, providerName } = event.currentTarget.dataset
+    const { responseType, id, name, isDefaultOption, providerName, onlyProviderAvailable } = event.currentTarget.dataset
 
     const adapter = createModalAdapter(providerName)
 
@@ -209,7 +209,8 @@ export default class extends Controller {
       requestData: {
         responseType,
         id,
-        isDefaultOption,
+        isDefaultOption: isDefaultOption === "true",
+        onlyProviderAvailable: onlyProviderAvailable === "true",
         providerName,
         name,
       },

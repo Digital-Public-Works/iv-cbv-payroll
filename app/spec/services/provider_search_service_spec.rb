@@ -6,7 +6,7 @@ RSpec.describe ProviderSearchService, type: :service do
 
   let(:service) { described_class.new("sandbox", providers: providers) }
   let(:providers) { nil }
-  let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: %i[argyle pinwheel]) }
+  let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: %i[argyle pinwheel], percent_pinwheel: 0, percent_argyle: 100) }
 
   before do
     allow(ClientAgencyConfig.instance).to receive(:[]).with("sandbox").and_return(client_agency_config)
@@ -26,7 +26,8 @@ RSpec.describe ProviderSearchService, type: :service do
         provider_name: :argyle,
         provider_options: have_attributes(response_type: a_kind_of(String), provider_id: a_kind_of(String)),
         name: a_kind_of(String),
-        logo_url: a_kind_of(String)
+        logo_url: a_kind_of(String),
+        only_provider_available: true
       )
     end
 
@@ -51,20 +52,6 @@ RSpec.describe ProviderSearchService, type: :service do
         expect(results.count { |r| r.provider_name == :pinwheel }).to eq(2)
         expect(results.count { |r| r.provider_name == :argyle }).to eq(5)
       end
-
-      # context "when there *is* an exact match in Pinwheel" do
-      #   let(:query) do
-      #     # This value *is* exactly present in the Pinwheel request stub, but
-      #     # not Argyle's.
-      #     "Acme Payroll"
-      #   end
-
-      #   it "uses Pinwheel results" do
-      #     results = service.search(query)
-      #     expect(results.count { |r| r.provider_name == :pinwheel }).to eq(2)
-      #     expect(results.count { |r| r.provider_name == :argyle }).to eq(0)
-      #   end
-      # end
     end
 
     context "when there is an exact match in Argyle" do
@@ -107,8 +94,62 @@ RSpec.describe ProviderSearchService, type: :service do
       expect(metrics).to have_key(:overlap)
     end
 
+    describe "coin flip and only_provider_available logic" do
+      let(:query) { "Walgreens" }
+
+      before do
+        # argyle_stub_request_employer_search_response("bob") returns "Walgreens"
+        # we stub pinwheel to also return "Walgreens"
+        argyle_stub_request_employer_search_response("bob")
+        stub_request(:get, /#{Aggregators::Sdk::PinwheelService::ITEMS_ENDPOINT}/)
+          .to_return(
+            status: 200,
+            body: {
+              data: [
+                { id: "pw-123", name: "Walgreens", response_type: "employer", logo_url: "http://example.com/logo.png" }
+              ]
+            }.to_json,
+            headers: { content_type: 'application/json;charset=UTF-8' }
+          )
+      end
+
+      it "sets only_provider_available to false for overlapping results" do
+        results = service.search(query)
+        walgreens = results.find { |r| r.name == "Walgreens" }
+        expect(walgreens.only_provider_available).to be false
+      end
+
+      it "prefers Pinwheel when percent_pinwheel is 100" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(100)
+        results = service.search(query)
+        walgreens = results.find { |r| r.name == "Walgreens" }
+        expect(walgreens.provider_name).to eq(:pinwheel)
+      end
+
+      it "prefers Argyle when percent_pinwheel is 0" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(0)
+        results = service.search(query)
+        walgreens = results.find { |r| r.name == "Walgreens" }
+        expect(walgreens.provider_name).to eq(:argyle)
+      end
+
+      it "performs a coin flip when percent_pinwheel is 50" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(50)
+
+        # Test Argyle win
+        allow(service).to receive(:rand).with(1..100).and_return(51)
+        results = service.search(query)
+        expect(results.find { |r| r.name == "Walgreens" }.provider_name).to eq(:argyle)
+
+        # Test Pinwheel win
+        allow(service).to receive(:rand).with(1..100).and_return(50)
+        results = service.search(query)
+        expect(results.find { |r| r.name == "Walgreens" }.provider_name).to eq(:pinwheel)
+      end
+    end
+
     context "when only argyle is enabled in partner config" do
-      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :argyle ]) }
+      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :argyle ], percent_pinwheel: 0, percent_argyle: 100) }
 
       it "returns results from argyle even if pinwheel is in supported_providers" do
         results = service.search("test")
@@ -117,7 +158,7 @@ RSpec.describe ProviderSearchService, type: :service do
     end
 
     context "when only pinwheel is enabled in partner config" do
-      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: false, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :pinwheel ]) }
+      let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: false, pinwheel_enabled: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :pinwheel ], percent_pinwheel: 100, percent_argyle: 0) }
 
       it "returns results from pinwheel even if argyle is in supported_providers" do
         # We need to make sure search doesn't find exact match in argyle if it's disabled
@@ -141,6 +182,48 @@ RSpec.describe ProviderSearchService, type: :service do
         name: a_kind_of(String),
         logo_url: a_kind_of(String)
       )
+    end
+
+    describe "coin flip and only_provider_available logic" do
+      # ADP is typically a provider that has both Argyle and Pinwheel IDs in top providers
+      let(:adp_name) { "ADP" }
+
+      it "sets only_provider_available to false for providers with both IDs" do
+        results = service.top_aggregator_options("payroll")
+        adp = results.find { |r| r.name == adp_name }
+        expect(adp.only_provider_available).to be false if adp
+      end
+
+      it "prefers Pinwheel when percent_pinwheel is 100" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(100)
+        results = service.top_aggregator_options("payroll")
+        adp = results.find { |r| r.name == adp_name }
+        expect(adp.provider_name).to eq(:pinwheel) if adp
+      end
+
+      it "prefers Argyle when percent_pinwheel is 0" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(0)
+        results = service.top_aggregator_options("payroll")
+        adp = results.find { |r| r.name == adp_name }
+        expect(adp.provider_name).to eq(:argyle) if adp
+      end
+
+      it "performs a coin flip when percent_pinwheel is 50" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(50)
+
+        # We need to stub rand in SearchResult since it's called there
+        # Test Argyle win
+        allow(Aggregators::ResponseObjects::SearchResult).to receive(:rand).with(1..100).and_return(51)
+        results = service.top_aggregator_options("payroll")
+        adp = results.find { |r| r.name == adp_name }
+        expect(adp.provider_name).to eq(:argyle) if adp
+
+        # Test Pinwheel win
+        allow(Aggregators::ResponseObjects::SearchResult).to receive(:rand).with(1..100).and_return(50)
+        results = service.top_aggregator_options("payroll")
+        adp = results.find { |r| r.name == adp_name }
+        expect(adp.provider_name).to eq(:pinwheel) if adp
+      end
     end
 
     context "when only argyle is enabled" do

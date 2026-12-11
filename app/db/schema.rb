@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_203256) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_161920) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -162,6 +162,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_203256) do
     t.boolean "argyle_enabled", default: true, null: false
     t.boolean "pinwheel_enabled", default: false, null: false
     t.string "pinwheel_environment"
+    t.integer "percent_pinwheel", default: 0, null: false
+    t.integer "percent_argyle", default: 100, null: false
     t.index ["partner_id"], name: "index_partner_configs_on_partner_id", unique: true
   end
 
