@@ -112,6 +112,7 @@ module TrackEvent
   ApplicantViewedPinwheelProviderConfirmation = "ApplicantViewedPinwheelProviderConfirmation"
   ApplicantWarnedAboutTimeout = "ApplicantWarnedAboutTimeout"
   ArgyleDataUnexpectedHours = "ArgyleDataUnexpectedHours"
+  PinwheelDataUnexpectedHours = "PinwheelDataUnexpectedHours"
   ArgylePaystubHours = "ArgylePaystubHours"
   ArgyleReportHours = "ArgyleReportHours"
   CaseworkerInvitedApplicantToFlow = "CaseworkerInvitedApplicantToFlow"
