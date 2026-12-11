@@ -52,6 +52,23 @@ RSpec.describe Transmitters::WebhookTransmitter do
   end
 
 
+  describe ".tracking_attributes" do
+    it "uses the event type on the events contract" do
+      expect(described_class.tracking_attributes({ "contract_version" => "2" }, "TransmissionComplete"))
+        .to eq(webhook_event_type: "TransmissionComplete", webhook_contract_version: "2")
+    end
+
+    it "records ReportSubmission on the legacy contract" do
+      expect(described_class.tracking_attributes({ "contract_version" => "1" }, "ReportSubmission"))
+        .to eq(webhook_event_type: "ReportSubmission", webhook_contract_version: "1")
+    end
+
+    it "treats a missing contract_version as the legacy contract" do
+      expect(described_class.tracking_attributes({}, "ReportSubmission"))
+        .to eq(webhook_event_type: "ReportSubmission", webhook_contract_version: "1")
+    end
+  end
+
   describe "#deliver" do
     context "when agency responds with 200" do
       before do

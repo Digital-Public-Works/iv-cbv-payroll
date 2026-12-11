@@ -122,5 +122,7 @@ module TrackEvent
   IncomeSummaryMatchedAgencyNames = "IncomeSummaryMatchedAgencyNames"
   InvitationLimitReached = "InvitationLimitReached"
   QueueJobFailed = "QueueJobFailed"
+  ReportDelivery = "ReportDelivery"
+  WebhookEventTriggered = "WebhookEventTriggered"
   WeeklySummaryEmail = "WeeklySummaryEmail"
 end
