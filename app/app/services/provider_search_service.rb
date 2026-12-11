@@ -26,11 +26,11 @@ class ProviderSearchService
   end
 
   def search(query = "")
-    argyle_thread = nil
-    pinwheel_thread = nil
+    argyle_promise = Concurrent::Promises.fulfilled_future([])
+    pinwheel_promise = Concurrent::Promises.fulfilled_future([])
 
     if @providers.include?(:argyle)
-      argyle_thread = Thread.new do
+      argyle_promise = Concurrent::Promises.future do
         argyle_service = Aggregators::Sdk::ArgyleService.new(@client_agency_config.argyle_environment)
 
         results =
@@ -48,7 +48,7 @@ class ProviderSearchService
     end
 
     if @providers.include?(:pinwheel)
-      pinwheel_thread = Thread.new do
+      pinwheel_promise = Concurrent::Promises.future do
         pinwheel_service = Aggregators::Sdk::PinwheelService.new(@client_agency_config.pinwheel_environment)
 
         results = pinwheel_service.fetch_items(q: query, supported_jobs: %w[paystubs])["data"].map do |result|
@@ -62,8 +62,7 @@ class ProviderSearchService
       end
     end
 
-    argyle_results = argyle_thread&.value || []
-    pinwheel_results = pinwheel_thread&.value || []
+    argyle_results, pinwheel_results = Concurrent::Promises.zip(argyle_promise, pinwheel_promise).value
 
     if @providers.include?(:argyle) && @providers.include?(:pinwheel)
       @search_metrics = calculate_metrics(argyle_results, pinwheel_results)
