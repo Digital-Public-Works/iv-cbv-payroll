@@ -20,7 +20,7 @@ class TransmissionCompleteWebhookJob < ApplicationJob
     webhook_config = Transmitters::WebhookTransmitter.events_contract_config(current_agency)
     return unless webhook_config
 
-    Transmitters::WebhookTransmitter.post_event(
+    result = Transmitters::WebhookTransmitter.post_event(
       webhook_config,
       event_type: Transmitters::WebhookTransmitter::TRANSMISSION_COMPLETE,
       confirmation_code: cbv_flow.confirmation_code,
@@ -31,9 +31,11 @@ class TransmissionCompleteWebhookJob < ApplicationJob
         completed_at: transmission.succeeded_at.utc.iso8601
       }
     )
-    
+
     # only track this if the post was successful and the receiver accepted it
     track_webhook_event_triggered(cbv_flow, transmission, webhook_config)
+
+    result
   end
 
   def agency_config

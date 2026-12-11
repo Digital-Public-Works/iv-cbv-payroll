@@ -53,7 +53,7 @@ class Cbv::SubmitsController < Cbv::BaseController
       @cbv_flow.update(consented_to_authorized_use_at: timestamp)
     end
 
-        if assign_confirmation_code_once!(@cbv_flow)
+    if assign_confirmation_code_once!(@cbv_flow)
       CaseWorkerTransmitterJob.perform_later(@cbv_flow.id)
       track_shared_income_summary_event(@cbv_flow)
     end
@@ -149,7 +149,7 @@ class Cbv::SubmitsController < Cbv::BaseController
     })
   end
 
-  # lock the row and create confirmation code. 
+  # lock the row and create confirmation code.
   # lock is to catch/prevent double event trigger from browser
   def assign_confirmation_code_once!(cbv_flow)
     cbv_flow.with_lock do
