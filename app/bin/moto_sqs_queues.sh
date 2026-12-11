@@ -20,8 +20,13 @@ for i in {1..120}; do
 done
 
 create_q () {
+  local url
+  url=$(aws --endpoint-url="$MOTO_ENDPOINT" --region "$AWS_REGION" \
+    sqs create-queue --queue-name "$1" --query QueueUrl --output text)
+
   aws --endpoint-url="$MOTO_ENDPOINT" --region "$AWS_REGION" \
-    sqs create-queue --queue-name "$1" >/dev/null
+    sqs set-queue-attributes --queue-url "$url" \
+    --attributes ReceiveMessageWaitTimeSeconds=1
   echo "  - ensured queue: $1"
 }
 
