@@ -4,6 +4,8 @@ class MixpanelEventTrackingJob < ApplicationJob
   RequestAttributes = Struct.new(:remote_ip, :headers)
 
   def perform(event_type, request_data, attributes)
+    tag_newrelic_partner(attributes[:client_agency_id], cbv_flow_id: attributes[:cbv_flow_id])
+
     if request_data.present?
       request = RequestAttributes.new(remote_ip: request_data[:remote_ip], headers: request_data[:headers].with_indifferent_access)
     else

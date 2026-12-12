@@ -14,6 +14,12 @@ class CbvFlowTransmissionJob < ApplicationJob
     return if transmission.succeeded?
 
     cbv_flow = transmission.cbv_flow
+    tag_newrelic_partner(
+      cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      cbv_flow_transmission_id: transmission.id,
+      transmission_method: transmission.method_type
+    )
     current_agency = agency_config[cbv_flow.client_agency_id]
     raise "Client agency #{cbv_flow.client_agency_id} not found for CbvFlow #{cbv_flow.id}" unless current_agency
 

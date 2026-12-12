@@ -152,6 +152,19 @@ RSpec.describe TransmissionCompleteWebhookJob, type: :job do
     expect(a_request(:post, webhook_url)).not_to have_been_made
   end
 
+  it "tags New Relic with the partner and the completed transmission it is announcing" do
+    allow(NewRelic::Agent).to receive(:add_custom_attributes)
+
+    described_class.new.perform(transmission.id)
+
+    expect(NewRelic::Agent).to have_received(:add_custom_attributes).with({
+      client_agency_id: cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      completed_cbv_flow_transmission_id: transmission.id,
+      completed_transmission_method: "sftp"
+    })
+  end
+
   it "raises on a non-success response so Shoryuken can retry" do
     stub_request(:post, webhook_url).to_return(status: 503, body: "Service Unavailable")
     allow(Rails.logger).to receive(:error)

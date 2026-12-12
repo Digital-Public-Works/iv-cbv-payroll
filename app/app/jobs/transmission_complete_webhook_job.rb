@@ -12,6 +12,14 @@ class TransmissionCompleteWebhookJob < ApplicationJob
     raise "CbvFlowTransmission #{cbv_flow_transmission_id} not found" unless transmission
 
     cbv_flow = transmission.cbv_flow
+    # This job sends the webhook *about* another (completed) transmission, so its
+    # details are labelled "completed_" to avoid reading as the one that failed.
+    tag_newrelic_partner(
+      cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      completed_cbv_flow_transmission_id: transmission.id,
+      completed_transmission_method: transmission.method_type
+    )
     current_agency = agency_config[cbv_flow.client_agency_id]
     raise "Client agency #{cbv_flow.client_agency_id} not found for CbvFlow #{cbv_flow.id}" unless current_agency
 
