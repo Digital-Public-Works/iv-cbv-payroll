@@ -4,6 +4,7 @@ class MatchAgencyNamesJob < ApplicationJob
 
   def perform(cbv_flow_id)
     @cbv_flow = CbvFlow.find(cbv_flow_id)
+    tag_newrelic_partner(@cbv_flow.client_agency_id, cbv_flow_id: @cbv_flow.id)
 
     agency_expected_names = @cbv_flow.cbv_applicant.agency_expected_names
     unless agency_expected_names.any?

@@ -3,6 +3,7 @@ class CaseWorkerTransmitterJob < ApplicationJob
 
   def perform(cbv_flow_id)
     cbv_flow = CbvFlow.find(cbv_flow_id)
+    tag_newrelic_partner(cbv_flow.client_agency_id, cbv_flow_id: cbv_flow.id)
     current_agency = current_agency(cbv_flow)
     raise "Client agency #{cbv_flow.client_agency_id} not found for CbvFlow #{cbv_flow.id}" unless current_agency
 
