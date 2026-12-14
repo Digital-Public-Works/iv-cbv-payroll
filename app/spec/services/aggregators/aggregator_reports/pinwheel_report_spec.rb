@@ -98,7 +98,10 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
         expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_1\)/)
         expect(NewRelic::EventLogger).to have_received(:track).with(
           TrackEvent::PinwheelDataUnexpectedHours,
-          hash_including(warnings: include("Hours Invalid value received for hours (paystub: ps_1)"))
+          hash_including(
+            warnings: include("Hours Invalid value received for hours (paystub: ps_1)"),
+            provider: :pinwheel
+          )
         )
         expect(report.paystubs.map(&:id)).to include("ps_1")
       end

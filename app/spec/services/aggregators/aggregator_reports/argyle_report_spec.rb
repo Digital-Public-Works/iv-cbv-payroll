@@ -310,7 +310,7 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
               .and_return(argyle_load_relative_json_file("invalid_hours", fixture))
 
             allow(NewRelic::EventLogger).to receive(:track)
-            argyle_report.send(:fetch_report_data)
+            argyle_report.fetch
           end
 
           it "generates a warning" do
@@ -328,7 +328,8 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
               hash_including(
                 time: anything,
                 cbv_flow_id: kind_of(Integer),
-                warnings: a_string_matching(/Invalid value received for hours/i)
+                warnings: a_string_matching(/Invalid value received for hours/i),
+                provider: :argyle
               )
             )
           end
@@ -350,7 +351,7 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
               .and_return(argyle_load_relative_json_file("invalid_hours", fixture))
 
             allow(NewRelic::EventLogger).to receive(:track)
-            argyle_report.send(:fetch_report_data)
+            argyle_report.fetch
           end
 
           it "does not generate a warning" do

@@ -2,6 +2,9 @@
 module Aggregators::AggregatorReports
   class AggregatorReport
     include Cbv::MonthlySummaryHelper
+    include ActiveModel::Validations
+    include ActiveModel::Validations::Callbacks
+    include Warnable
 
     class NoValidAccountsError < StandardError; end
     class PaystubLimitExceededError < StandardError; end
@@ -32,6 +35,32 @@ module Aggregators::AggregatorReports
     def fetch
       return false unless is_ready_to_fetch?
       fetch_report_data
+      log_warnings if has_warnings?
+      true
+    end
+
+    def log_warnings
+      NewRelic::EventLogger.track(unexpected_hours_event_name, {
+        time: Time.current.to_i,
+        cbv_flow_id: payroll_accounts.first&.cbv_flow_id,
+        warnings: warnings.full_messages.join(", "),
+        provider: provider
+      })
+    end
+
+    def unexpected_hours_event_name
+      case provider
+      when :argyle
+        TrackEvent::ArgyleDataUnexpectedHours
+      when :pinwheel
+        TrackEvent::PinwheelDataUnexpectedHours
+      else
+        raise NotImplementedError, "Subclasses must implement event name"
+      end
+    end
+
+    def provider
+      raise NotImplementedError, "Subclasses must implement #provider"
     end
 
     def is_ready_to_fetch?

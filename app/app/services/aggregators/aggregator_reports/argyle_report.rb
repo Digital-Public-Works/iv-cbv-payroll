@@ -3,7 +3,6 @@ module Aggregators::AggregatorReports
     include Aggregators::ResponseObjects
     include ActiveModel::Validations
     include ActiveModel::Validations::Callbacks
-    include Warnable
 
 
     DISCONNECTED_STATES = %w[disconnected]
@@ -24,7 +23,7 @@ module Aggregators::AggregatorReports
 
       discard_accounts_missing_in_aggregator
       raise NoValidAccountsError, "All Argyle accounts have been removed or disconnected" if @payroll_accounts.empty?
-      fetch_report_data
+      super
     end
 
     private
@@ -105,14 +104,10 @@ module Aggregators::AggregatorReports
       @gigs.append(*transform_gigs(gigs_json))
 
       check_hours(paystubs_json)
+    end
 
-      if self.has_warnings?
-        NewRelic::EventLogger.track(TrackEvent::ArgyleDataUnexpectedHours, {
-          time: Time.current.to_i,
-          cbv_flow_id: payroll_account&.cbv_flow_id,
-          warnings: self.warnings.full_messages.join(", ")
-        })
-      end
+    def provider
+      :argyle
     end
 
     def transform_identities(identities_json)

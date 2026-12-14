@@ -2,7 +2,6 @@ module Aggregators::AggregatorReports
   class PinwheelReport < AggregatorReport
     include ActiveModel::Validations
     include ActiveModel::Validations::Callbacks
-    include Warnable
 
     attr_accessor :pinwheel_service
 
@@ -18,7 +17,7 @@ module Aggregators::AggregatorReports
 
       discard_accounts_missing_in_aggregator
       raise NoValidAccountsError, "All Pinwheel accounts have been removed or disconnected" if @payroll_accounts.empty?
-      fetch_report_data
+      super
     end
 
     private
@@ -81,13 +80,10 @@ module Aggregators::AggregatorReports
       @paystubs.append(*fetch_paystubs(account_id: account.aggregator_account_id))
       @gigs.append(*fetch_gigs(account_id: account.aggregator_account_id))
       check_paystub_volume(@paystubs.count { |ps| ps.account_id == account.aggregator_account_id }, account)
-      if self.has_warnings?
-        NewRelic::EventLogger.track(TrackEvent::PinwheelDataUnexpectedHours, {
-          time: Time.current.to_i,
-          cbv_flow_id: account&.cbv_flow_id,
-          warnings: self.warnings.full_messages.join(", ")
-        })
-      end
+    end
+
+    def provider
+      :pinwheel
     end
 
     def fetch_account(account_id:)
