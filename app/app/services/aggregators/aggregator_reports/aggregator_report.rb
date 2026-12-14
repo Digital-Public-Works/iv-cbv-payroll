@@ -198,33 +198,33 @@ module Aggregators::AggregatorReports
 
       @payroll_accounts
         .each_with_object({}) do |payroll_account, hash|
-          account_id = payroll_account.aggregator_account_id
-          account_report = find_account_report(account_id)
-          paystubs = account_report.paystubs
-          gigs = account_report.gigs
-          extracted_dates = extract_dates(paystubs, gigs)
-          months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
+        account_id = payroll_account.aggregator_account_id
+        account_report = find_account_report(account_id)
+        paystubs = account_report.paystubs
+        gigs = account_report.gigs
+        extracted_dates = extract_dates(paystubs, gigs)
+        months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
 
-          # Group paystubs and gigs by month
-          hash[account_id] ||= months.each_with_object({}) do |month, result|
-            month_string = month.strftime("%Y-%m")
-            month_beginning = month.beginning_of_month
-            month_end = month.end_of_month
+        # Group paystubs and gigs by month
+        hash[account_id] ||= months.each_with_object({}) do |month, result|
+          month_string = month.strftime("%Y-%m")
+          month_beginning = month.beginning_of_month
+          month_end = month.end_of_month
 
-            paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
-            gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
-            extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
+          paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
+          gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
+          extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
 
-            result[month_string] = {
-              paystubs: paystubs_in_month,
-              gigs: gigs_in_month,
-              accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
-              total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
-              total_w2_hours: paystubs_in_month.sum { | paystub | paystub.hours.to_f },
-              total_mileage: total_miles(gigs_in_month),
-              partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
-            }
-          end
+          result[month_string] = {
+            paystubs: paystubs_in_month,
+            gigs: gigs_in_month,
+            accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
+            total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
+            total_w2_hours: paystubs_in_month.sum { | paystub | paystub.hours.to_f },
+            total_mileage: total_miles(gigs_in_month),
+            partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
+          }
+        end
       end
     end
 
