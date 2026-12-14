@@ -19,6 +19,7 @@ describe("EmployerSearchController", () => {
   beforeEach(() => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     document.body.appendChild(stimulusElement)
 
     vi.spyOn(stimulusElement, "addEventListener")
@@ -72,10 +73,12 @@ describe("EmployerSearchController with pinwheel", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "pinwheel")
     document.body.appendChild(stimulusElement)
@@ -115,10 +118,12 @@ describe("EmployerSearchController with argyle", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "argyle")
     document.body.appendChild(stimulusElement)
@@ -723,6 +728,7 @@ describe("EmployerSearchController modal focus restoration", () => {
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "argyle")
     controllerElement.appendChild(stimulusElement)

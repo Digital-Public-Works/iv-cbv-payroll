@@ -53,12 +53,11 @@ class Cbv::SubmitsController < Cbv::BaseController
       @cbv_flow.update(consented_to_authorized_use_at: timestamp)
     end
 
-    if @cbv_flow.confirmation_code.blank?
-      confirmation_code = generate_confirmation_code(@cbv_flow)
-      @cbv_flow.update!(confirmation_code: confirmation_code)
+    if assign_confirmation_code_once!(@cbv_flow)
+      CaseWorkerTransmitterJob.perform_later(@cbv_flow.id)
+      track_shared_income_summary_event(@cbv_flow)
     end
 
-    CaseWorkerTransmitterJob.perform_later(@cbv_flow.id)
     redirect_to next_path
   end
 
@@ -129,6 +128,36 @@ class Cbv::SubmitsController < Cbv::BaseController
       flow_started_seconds_ago: (Time.now - cbv_flow.created_at).to_i,
       locale: I18n.locale
     })
+  end
+
+  def track_shared_income_summary_event(cbv_flow)
+    event_logger.track(TrackEvent::ApplicantSharedIncomeSummary, request, {
+      time: Time.current.to_i,
+      client_agency_id: cbv_flow.client_agency_id,
+      cbv_applicant_id: cbv_flow.cbv_applicant_id,
+      cbv_flow_id: cbv_flow.id,
+      device_id: cbv_flow.device_id,
+      invitation_id: cbv_flow.cbv_flow_invitation_id,
+      account_count: cbv_flow.fully_synced_payroll_accounts.count,
+      time_since_invite_seconds: cbv_flow.cbv_flow_invitation&.created_at &&
+        Time.current - cbv_flow.cbv_flow_invitation.created_at,
+      paystub_count: @aggregator_report&.paystubs&.count || 0,
+      account_count_with_additional_information:
+        cbv_flow.additional_information.values.count { |info| info["comment"].present? },
+      flow_started_seconds_ago: (cbv_flow.consented_to_authorized_use_at - cbv_flow.created_at).to_i,
+      locale: I18n.locale
+    })
+  end
+
+  # lock the row and create confirmation code.
+  # lock is to catch/prevent double event trigger from browser
+  def assign_confirmation_code_once!(cbv_flow)
+    cbv_flow.with_lock do
+      next false if cbv_flow.confirmation_code.present?
+
+      cbv_flow.update!(confirmation_code: generate_confirmation_code(cbv_flow))
+      true
+    end
   end
 
   def generate_confirmation_code(cbv_flow)

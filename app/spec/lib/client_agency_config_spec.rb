@@ -272,6 +272,19 @@ RSpec.describe ClientAgencyConfig do
       fake_time = ClientAgencyConfig::CACHE_TTL_SECONDS + 1
       expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
     end
+
+    it "reloads a partner before the TTL once it is expired" do
+      config = described_class.new(true)
+      fake_time = 0.0
+      allow(config).to receive(:now) { fake_time }
+
+      expect(config["foo"].agency_name).to eq("Foo Agency Name")
+
+      sample_config.update!(name: "Renamed Foo Agency")
+      config.expire("foo")
+
+      expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
+    end
   end
 
   describe "#find_by_domain" do

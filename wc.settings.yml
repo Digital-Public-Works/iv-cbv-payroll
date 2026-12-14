@@ -10,7 +10,6 @@ name: West Carolina
 state_name: West Carolina
 timezone: America/Chicago
 domain: wc
-website: https://dpw.west-carolina.example.org/
 logo_path: https://static.verifymyincome.org/wc_logo.png
 active_demo: true
 active_prod: false

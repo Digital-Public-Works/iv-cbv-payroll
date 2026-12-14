@@ -10,7 +10,6 @@ name: Demo Partner
 state_name: Georgia
 timezone: America/New_York
 domain: demo-partner
-website: https://demo-partner.example.org/
 logo_path: des_logo.png
 default_origin: demo
 active_demo: true

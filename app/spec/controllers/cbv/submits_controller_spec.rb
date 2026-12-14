@@ -771,6 +771,14 @@ RSpec.describe Cbv::SubmitsController do
         patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } }
         expect(response).to redirect_to({ controller: :successes, action: :show })
       end
+
+      it "queues the deliveries even if tracking the share event fails" do
+        allow(controller).to receive(:track_shared_income_summary_event).and_raise("tracking failed")
+        expect(CaseWorkerTransmitterJob).to receive(:perform_later).with(cbv_flow.id)
+
+        expect { patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } } }
+          .to raise_error("tracking failed")
+      end
     end
 
     it "generates a confirmation code" do
@@ -808,6 +816,64 @@ RSpec.describe Cbv::SubmitsController do
       patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } }
 
       expect(cbv_flow.reload.confirmation_code).to eq(existing_code)
+    end
+
+    describe "ApplicantSharedIncomeSummary event" do
+      let(:event_logger) { instance_double(GenericEventTracker) }
+
+      before do
+        allow(controller).to receive(:event_logger).and_return(event_logger)
+        allow(event_logger).to receive(:track)
+      end
+
+      it "is tracked once when the applicant shares their report" do
+        patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } }
+
+        expect(event_logger).to have_received(:track).with(
+          "ApplicantSharedIncomeSummary",
+          anything,
+          hash_including(
+            cbv_flow_id: cbv_flow.id,
+            client_agency_id: cbv_flow.client_agency_id,
+            account_count: cbv_flow.fully_synced_payroll_accounts.count,
+            paystub_count: argyle_report.paystubs.count
+          )
+        ).once
+      end
+
+      it "does not include a transmission method" do
+        patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } }
+
+        expect(event_logger).to have_received(:track).with(
+          "ApplicantSharedIncomeSummary",
+          anything,
+          hash_excluding(:transmission_method, :cbv_flow_transmission_id)
+        )
+      end
+
+      it "does not claim the share when another request already created the confirmation code" do
+        # Simulates a double-click: this request loaded the flow before the
+        # other one saved its confirmation code.
+        stale_flow = CbvFlow.find(cbv_flow.id)
+        cbv_flow.update!(confirmation_code: "SANDBOX123")
+
+        expect(controller.send(:assign_confirmation_code_once!, stale_flow)).to be(false)
+        expect(cbv_flow.reload.confirmation_code).to eq("SANDBOX123")
+      end
+
+      it "is not tracked without consent" do
+        patch :update
+
+        expect(event_logger).not_to have_received(:track).with("ApplicantSharedIncomeSummary", anything, anything)
+      end
+
+      it "is not tracked again once the report has been shared" do
+        cbv_flow.update!(confirmation_code: "SANDBOX123", consented_to_authorized_use_at: Time.current)
+
+        patch :update, params: { cbv_flow: { consent_to_authorized_use: "1" } }
+
+        expect(event_logger).not_to have_received(:track).with("ApplicantSharedIncomeSummary", anything, anything)
+      end
     end
   end
 end

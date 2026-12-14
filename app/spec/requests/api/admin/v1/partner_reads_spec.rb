@@ -36,13 +36,14 @@ RSpec.describe "Admin API: reading partners", type: :request do
       expect(response).to have_http_status(:ok)
       body = json_body
       by_name = body["scalars"].index_by { |f| f["name"] }
-      expect(by_name.keys).to match_array(PartnerConfigLoader::SETTINGS_ATTRS + %w[argyle_environment weekly_report_recipients])
+      expect(by_name.keys).to match_array(PartnerConfigLoader::SETTINGS_ATTRS + %w[argyle_environment weekly_report_recipients website])
       expect(by_name["name"]).to include("type" => "string", "required" => true, "partition" => "settings")
       expect(by_name["active_prod"]).to include("type" => "boolean", "default" => false)
       expect(by_name["encourage_link_sharing"]).to include("default" => true)
       expect(by_name["pay_income_days_w2"]).to include("type" => "enum", "enum" => [ 90, 182 ])
       expect(by_name["argyle_environment"]).to include("partition" => "credentials", "enum" => %w[sandbox production], "required" => true)
       expect(by_name["weekly_report_recipients"]).to include("type" => "text")
+      expect(by_name["website"]).to include("type" => "string", "partition" => "credentials", "required" => false)
 
       expect(body["application_attribute_fields"].map { |f| f["name"] }).to eq(PartnerConfigLoader::APPLICATION_ATTRIBUTE_KEYS)
       expect(body["usage_sections"].map { |s| s["name"] }).to eq(PartnerConfigLoader::ATTRIBUTE_USAGE_SECTIONS.keys)

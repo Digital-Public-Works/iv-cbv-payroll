@@ -26,6 +26,22 @@ RSpec.describe "Admin API: promote settings", type: :request do
       expect(response.body).not_to include("prod-password")
     end
 
+    it "leaves prod's website alone, since it differs per environment" do
+      partner.update!(website: "https://prod.example.gov")
+
+      promote(expected: admin_version("admin_spec"))
+
+      expect(response).to have_http_status(:ok)
+      expect(partner.reload.website).to eq("https://prod.example.gov")
+    end
+
+    it "refuses settings that still carry a website" do
+      promote(expected: admin_version("admin_spec"), settings: demo_settings.merge("website" => "https://demo.example.gov"))
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_body["errors"].map { |e| e["message"] }).to include(/Settings file contains credential key 'website'/)
+    end
+
     it "ignores credentials sent for an existing partner" do
       promote(expected: admin_version("admin_spec"), credentials: admin_credentials_document(password: "from-demo"))
 

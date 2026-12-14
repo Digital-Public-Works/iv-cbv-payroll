@@ -32,6 +32,35 @@ RSpec.describe Cbv::EntriesController do
         expect(response).to be_successful
       end
 
+      context "with the cache_buster param" do
+        before do
+          allow(ClientAgencyConfig).to receive(:expire).and_call_original
+          allow(PartnerTranslation).to receive(:expire_cache_for_partner).and_call_original
+        end
+
+        it "clears the partner's cached config and translations when it is true" do
+          get :show, params: { token: invitation.auth_token, cache_buster: "true" }
+
+          expect(response).to be_successful
+          expect(ClientAgencyConfig).to have_received(:expire).with(invitation.client_agency_id)
+          expect(PartnerTranslation).to have_received(:expire_cache_for_partner)
+            .with(PartnerConfig.find_by(partner_id: invitation.client_agency_id))
+        end
+
+        it "leaves the cache alone for any other value" do
+          get :show, params: { token: invitation.auth_token, cache_buster: "yes" }
+
+          expect(ClientAgencyConfig).not_to have_received(:expire)
+          expect(PartnerTranslation).not_to have_received(:expire_cache_for_partner)
+        end
+
+        it "leaves the cache alone without the param" do
+          get :show, params: { token: invitation.auth_token }
+
+          expect(ClientAgencyConfig).not_to have_received(:expire)
+        end
+      end
+
       context "when the invitation was auto-created by a generic link" do
         let(:invitation) { create(:cbv_flow_invitation, :auto_created) }
 

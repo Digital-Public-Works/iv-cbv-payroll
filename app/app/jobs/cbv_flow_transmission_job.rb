@@ -31,7 +31,7 @@ class CbvFlowTransmissionJob < ApplicationJob
       raise
     end
 
-    record_success!(transmission, cbv_flow, current_agency, aggregator_report)
+    record_success!(transmission, cbv_flow, current_agency)
   end
 
   def agency_config
@@ -43,7 +43,7 @@ class CbvFlowTransmissionJob < ApplicationJob
   # record_success! includes the business logic on how to handle the first and subsequent
   # successful transmission to a partner. (e.g. a report may get sent over shared email
   # before it transmits over sftp)
-  def record_success!(transmission, cbv_flow, current_agency, aggregator_report)
+  def record_success!(transmission, cbv_flow, current_agency)
     now = Time.current
     first_success = false
 
@@ -53,10 +53,13 @@ class CbvFlowTransmissionJob < ApplicationJob
       first_success = first_transmission_success?(cbv_flow, now)
     end
 
-    enqueue_transmission_complete_webhook_job(current_agency, transmission)
+    if transmission.webhook?
+      track_webhook_event_triggered(cbv_flow, transmission)
+    else
+      track_report_delivery_event(cbv_flow, transmission)
+    end
 
-    # for each successful transmission, send an analytics event
-    track_transmitted_event(cbv_flow, transmission, aggregator_report&.paystubs&.count || 0)
+    enqueue_transmission_complete_webhook_job(current_agency, transmission)
 
     return unless first_success
 
@@ -92,24 +95,33 @@ class CbvFlowTransmissionJob < ApplicationJob
     MatchAgencyNamesJob.perform_later(cbv_flow.id)
   end
 
-  def track_transmitted_event(cbv_flow, transmission, paystub_count)
-    event_logger.track(TrackEvent::ApplicantSharedIncomeSummary, nil, {
+  # track event on delivery
+  def track_report_delivery_event(cbv_flow, transmission)
+    event_logger.track(TrackEvent::ReportDelivery, nil, transmission_event_attributes(cbv_flow, transmission))
+  end
+
+  # Track event on webhook send
+  def track_webhook_event_triggered(cbv_flow, transmission)
+    event_logger.track(TrackEvent::WebhookEventTriggered, nil,
+      transmission_event_attributes(cbv_flow, transmission).merge(
+        Transmitters::WebhookTransmitter.tracking_attributes(
+          transmission.configuration, Transmitters::WebhookTransmitter::REPORT_SUBMISSION
+        )
+      ))
+  end
+
+  def transmission_event_attributes(cbv_flow, transmission)
+    {
       time: Time.current.to_i,
       client_agency_id: cbv_flow.client_agency_id,
       cbv_applicant_id: cbv_flow.cbv_applicant_id,
       cbv_flow_id: cbv_flow.id,
       cbv_flow_transmission_id: transmission.id,
       transmission_method: transmission.method_type,
+      seconds_since_shared: cbv_flow.consented_to_authorized_use_at &&
+        (Time.current - cbv_flow.consented_to_authorized_use_at).to_i,
       device_id: cbv_flow.device_id,
-      invitation_id: cbv_flow.cbv_flow_invitation_id,
-      account_count: cbv_flow.fully_synced_payroll_accounts.count,
-      time_since_invite_seconds: cbv_flow.cbv_flow_invitation&.created_at &&
-        Time.current - cbv_flow.cbv_flow_invitation.created_at,
-      paystub_count: paystub_count,
-      account_count_with_additional_information:
-        cbv_flow.additional_information.values.count { |info| info["comment"].present? },
-      flow_started_seconds_ago: (cbv_flow.consented_to_authorized_use_at - cbv_flow.created_at).to_i,
-      locale: I18n.locale
-    })
+      invitation_id: cbv_flow.cbv_flow_invitation_id
+    }
   end
 end

@@ -2,7 +2,7 @@
 # development environment setup only
 #
 # The webhooks will be registered in the Pinwheel environment listed under the
-# "sandbox" site in site-config.yml. Any sites in diffeent environments will
+# environment site in site-config.yml. Any sites in diffeent environments will
 # not work. (i.e. if the sandbox site is set to Pinwheel environment "sandbox",
 # then any sites with Pinwheel environment "development" will not have their
 # webhooks configured.)
@@ -17,9 +17,9 @@ class PinwheelWebhookManager
     shifts.added
   ]
 
-  def initialize
-    ClientAgencyConfig.instance["sandbox"]
-    @pinwheel = Aggregators::Sdk::PinwheelService.new(@sandbox_config.pinwheel_environment)
+  def initialize(environment = "sandbox")
+    @environment = environment
+    @pinwheel = Aggregators::Sdk::PinwheelService.new(@environment)
   end
 
   def existing_subscriptions(name)
@@ -42,14 +42,14 @@ class PinwheelWebhookManager
     end
 
     if existing_subscription
-      Rails.logger.info "  Existing Pinwheel webhook subscription found in Pinwheel #{@sandbox_config.pinwheel_environment}: #{existing_subscription["url"]}"
+      Rails.logger.info "  Existing Pinwheel webhook subscription found in Pinwheel #{@environment}: #{existing_subscription["url"]}"
       remove_subscriptions(subscriptions.excluding(existing_subscription))
 
       existing_subscription["id"]
     else
       remove_subscriptions(subscriptions)
 
-      Rails.logger.info "  Registering Pinwheel webhooks for Ngrok tunnel in Pinwheel #{@sandbox_config.pinwheel_environment}..."
+      Rails.logger.info "  Registering Pinwheel webhooks for Ngrok tunnel in Pinwheel #{@environment}..."
       response = @pinwheel.create_webhook_subscription(WEBHOOK_EVENTS, receiver_url)
       new_webhook_subscription_id = response["data"]["id"]
       Rails.logger.info "  ✅ Set up Pinwheel webhook: #{new_webhook_subscription_id}"

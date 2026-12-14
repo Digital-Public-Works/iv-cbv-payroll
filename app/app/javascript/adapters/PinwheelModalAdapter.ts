@@ -13,6 +13,7 @@ export default class PinwheelModalAdapter extends ModalAdapter {
         item_id: this.requestData.id,
         item_name: this.requestData.name,
         is_default_option: this.requestData.isDefaultOption,
+        only_provider_available: this.requestData.onlyProviderAvailable,
         provider_name: this.requestData.providerName,
         locale,
       })

@@ -40,28 +40,103 @@ RSpec.describe CbvFlowTransmissionJob, type: :job do
       expect(transmission.succeeded_at).to eq(Time.current)
       expect(transmission.last_error).to be_nil
     end
-
-    expect(fake_event_logger).to have_received(:track).with(
-      "ApplicantSharedIncomeSummary",
-      nil,
-      hash_including(cbv_flow_id: cbv_flow.id)
-    )
   end
 
-  it "still tracks the event but does not overwrite transmitted_at or re-enqueue name matching when another method already succeeded" do
+  it "does not overwrite transmitted_at or re-enqueue name matching when another method already succeeded" do
     original_time = 1.hour.ago
     cbv_flow.update!(transmitted_at: original_time)
     allow_any_instance_of(CbvApplicant).to receive(:agency_expected_names).and_return([ "SomeName" ])
 
     described_class.new.perform(transmission.id)
 
+    expect(transmission.reload.succeeded?).to be(true)
     expect(cbv_flow.reload.transmitted_at).to be_within(1.second).of(original_time)
-    expect(fake_event_logger).to have_received(:track).with(
-      "ApplicantSharedIncomeSummary",
-      nil,
-      hash_including(cbv_flow_id: cbv_flow.id)
-    )
     expect(MatchAgencyNamesJob).not_to have_received(:perform_later)
+  end
+
+  it "never tracks ApplicantSharedIncomeSummary (Cbv::SubmitsController#update does, once)" do
+    described_class.new.perform(transmission.id)
+
+    expect(fake_event_logger).not_to have_received(:track).with("ApplicantSharedIncomeSummary", anything, anything)
+  end
+
+  describe "ReportDelivery and WebhookEventTriggered events" do
+    let(:webhook_configuration) { { "webhook_url" => "https://example.com/webhook", "api_key" => "key", "contract_version" => "2" } }
+    let(:webhook_transmission) do
+      create(:cbv_flow_transmission, cbv_flow: cbv_flow, method_type: :webhook, configuration: webhook_configuration)
+    end
+
+    before do
+      allow(Transmitters::WebhookTransmitter).to receive(:new)
+        .and_return(instance_double(Transmitters::WebhookTransmitter, deliver: "ok"))
+    end
+
+    it "tracks ReportDelivery with the method for a delivery of the report" do
+      described_class.new.perform(transmission.id)
+
+      expect(fake_event_logger).to have_received(:track).with(
+        "ReportDelivery",
+        nil,
+        hash_including(cbv_flow_id: cbv_flow.id, cbv_flow_transmission_id: transmission.id, transmission_method: "shared_email")
+      ).once
+      expect(fake_event_logger).not_to have_received(:track).with("WebhookEventTriggered", anything, anything)
+    end
+
+    it "tracks WebhookEventTriggered, not ReportDelivery, for the webhook" do
+      described_class.new.perform(webhook_transmission.id)
+
+      expect(fake_event_logger).to have_received(:track).with(
+        "WebhookEventTriggered",
+        nil,
+        hash_including(
+          cbv_flow_id: cbv_flow.id,
+          transmission_method: "webhook",
+          webhook_event_type: "ReportSubmission",
+          webhook_contract_version: "2"
+        )
+      ).once
+      expect(fake_event_logger).not_to have_received(:track).with("ReportDelivery", anything, anything)
+    end
+
+    context "when the webhook is on the legacy contract" do
+      let(:webhook_configuration) { { "webhook_url" => "https://example.com/webhook", "api_key" => "key" } }
+
+      it "records the webhook event as a ReportSubmission on contract 1" do
+        described_class.new.perform(webhook_transmission.id)
+
+        expect(fake_event_logger).to have_received(:track).with(
+          "WebhookEventTriggered",
+          nil,
+          hash_including(webhook_event_type: "ReportSubmission", webhook_contract_version: "1")
+        )
+      end
+    end
+
+    it "tracks one event per method when the webhook and another method both deliver" do
+      described_class.new.perform(webhook_transmission.id)
+      described_class.new.perform(transmission.id)
+
+      expect(fake_event_logger).to have_received(:track)
+        .with("WebhookEventTriggered", nil, hash_including(webhook_event_type: "ReportSubmission")).once
+      expect(fake_event_logger).to have_received(:track)
+        .with("ReportDelivery", nil, hash_including(transmission_method: "shared_email")).once
+    end
+
+    it "tracks nothing again for a transmission that already succeeded" do
+      transmission.update!(status: :succeeded, succeeded_at: Time.current)
+
+      described_class.new.perform(transmission.id)
+
+      expect(fake_event_logger).not_to have_received(:track)
+    end
+
+    it "tracks neither when delivery fails" do
+      allow(transmitter).to receive(:deliver).and_raise("boom")
+
+      expect { described_class.new.perform(transmission.id) }.to raise_error("boom")
+      expect(fake_event_logger).not_to have_received(:track).with("ReportDelivery", anything, anything)
+      expect(fake_event_logger).not_to have_received(:track).with("WebhookEventTriggered", anything, anything)
+    end
   end
 
   it "rolls back the transmission update if stamping cbv_flow.transmitted_at fails" do
@@ -114,6 +189,15 @@ RSpec.describe CbvFlowTransmissionJob, type: :job do
         ClientAgencyConfig::ClientAgency::TransmissionMethodEntry.new(method: "shared_email", configuration: {}),
         ClientAgencyConfig::ClientAgency::TransmissionMethodEntry.new(method: "webhook", configuration: configuration)
       ])
+    end
+
+    it "still tracks ReportDelivery when queuing the TransmissionComplete job fails" do
+      configure_webhook({ "contract_version" => "2" })
+      allow(TransmissionCompleteWebhookJob).to receive(:perform_later).and_raise("queue unavailable")
+
+      expect { described_class.new.perform(transmission.id) }.to raise_error("queue unavailable")
+      expect(fake_event_logger).to have_received(:track)
+        .with("ReportDelivery", nil, hash_including(transmission_method: "shared_email"))
     end
 
     it "enqueues a TransmissionCompleteWebhookJob when the partner has a webhook method on contract_version 2" do
