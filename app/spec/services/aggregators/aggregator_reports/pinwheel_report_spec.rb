@@ -71,6 +71,66 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
         expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
         expect(payroll_account).to have_received(:discard!)
       end
+
+      context 'when monitoring_status is unavailable' do
+        let(:not_found_response) { { "data" => { "connected" => false, "monitoring_status" => "unavailable" } } }
+
+        it 'discards the account' do
+          expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
+          expect(payroll_account).to have_received(:discard!)
+        end
+      end
+
+      context 'when monitoring_status is user_action_required' do
+        let(:not_found_response) { { "data" => { "connected" => false, "monitoring_status" => "user_action_required" } } }
+
+        it 'discards the account' do
+          expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
+          expect(payroll_account).to have_received(:discard!)
+        end
+      end
+
+      context 'when monitoring_status is NOT in questionable states' do
+        let(:not_found_response) { { "data" => { "connected" => false, "monitoring_status" => "synced", "platform_id" => platform_id } } }
+
+        it 'does NOT discard the account' do
+          report.fetch
+          expect(payroll_account).not_to have_received(:discard!)
+        end
+      end
+
+      context 'when connected is true' do
+        let(:not_found_response) { { "data" => { "connected" => true, "monitoring_status" => "customer_disabled", "platform_id" => platform_id } } }
+
+        it 'does NOT discard the account' do
+          report.fetch
+          expect(payroll_account).not_to have_received(:discard!)
+        end
+      end
+
+      context 'when Faraday::ResourceNotFound is raised' do
+        before do
+          allow(pinwheel_service).to receive(:fetch_account).with(account_id: account).and_raise(Faraday::ResourceNotFound.new('not found'))
+        end
+
+        it 'discards the account' do
+          expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
+          expect(payroll_account).to have_received(:discard!)
+        end
+      end
+
+      context 'when a generic error is raised' do
+        before do
+          allow(pinwheel_service).to receive(:fetch_account).with(account_id: account).and_raise(StandardError.new('some error'))
+          allow(Rails.logger).to receive(:warn)
+        end
+
+        it 'does NOT discard the account and logs a warning' do
+          report.fetch
+          expect(payroll_account).not_to have_received(:discard!)
+          expect(Rails.logger).to have_received(:warn).with(/PinwheelReport: pre-flight check failed/)
+        end
+      end
     end
 
     context 'with invalid paystub hours' do
@@ -104,6 +164,55 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
           )
         )
         expect(report.paystubs.map(&:id)).to include("ps_1")
+      end
+
+      context 'with mixed valid and invalid hours in one paystub' do
+        let(:paystubs_with_bad_hours) do
+          {
+            "data" => [
+              {
+                "id" => "ps_mixed",
+                "earnings" => [
+                  { "hours" => 40, "category" => "salary" },
+                  { "hours" => "invalid", "category" => "bonus" }
+                ],
+                "deductions" => []
+              }
+            ]
+          }
+        end
+
+        it 'adds a warning' do
+          # Stub the transformer to avoid ArgumentError in max
+          allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_return(double('paystub', id: 'ps_mixed', account_id: account))
+          report.fetch
+          expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_mixed\)/)
+        end
+      end
+
+      context 'with multiple paystubs having invalid hours' do
+        let(:paystubs_with_bad_hours) do
+          {
+            "data" => [
+              {
+                "id" => "ps_1",
+                "earnings" => [{ "hours" => "invalid", "category" => "salary" }],
+                "deductions" => []
+              },
+              {
+                "id" => "ps_2",
+                "earnings" => [{ "hours" => "bad", "category" => "salary" }],
+                "deductions" => []
+              }
+            ]
+          }
+        end
+
+        it 'adds warnings for both paystubs' do
+          report.fetch
+          expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_1\)/)
+          expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_2\)/)
+        end
       end
     end
 

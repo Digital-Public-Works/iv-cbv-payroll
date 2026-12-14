@@ -90,7 +90,7 @@ module Aggregators::AggregatorReports
 
     def build_account_report(account_id)
       payroll_account = @payroll_accounts.find { |pa| pa.aggregator_account_id == account_id }
-      assumes_one_to_one = payroll_account&.one_to_one_employment_mapping?
+      assumes_one_to_one = payroll_account.one_to_one_employment_mapping?
 
       account_employment = pick_employment(@employments, @paystubs, account_id)
       employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id, assumes_one_to_one)
