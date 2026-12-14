@@ -34,9 +34,9 @@ module Aggregators::AggregatorReports
 
     def fetch
       return false unless is_ready_to_fetch?
-      fetch_report_data
+      report_data_fetched = fetch_report_data
       log_warnings if has_warnings?
-      true
+      report_data_fetched
     end
 
     def log_warnings
