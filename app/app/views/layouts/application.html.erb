@@ -6,6 +6,12 @@
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <%= new_relic_browser_timing_header %>
+    <% if @cbv_flow&.id %>
+      <meta name="cbv-flow-id" content="<%= @cbv_flow.id %>">
+      <% unless params[:token].present? %>
+        <meta name="turbo-cache-control" content="no-cache">
+      <% end %>
+    <% end %>
 
     <%= yield :head %>
 
@@ -48,7 +54,7 @@
         </section>
       </main>
       <%= render "application/footer" %>
-      <% if session[:cbv_flow_id] %>
+      <% if session[:cbv_flow_id] && !@hide_session_timeout %>
         <%= render partial: "cbv/sessions/timeout_modal", locals: {
           timeout: Rails.application.config.cbv_session_expires_after
         } %>
