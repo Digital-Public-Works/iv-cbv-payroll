@@ -51,7 +51,7 @@ module Aggregators::AggregatorReports
       account_json = @pinwheel_service.fetch_account(account_id: payroll_account.aggregator_account_id)
       # Keep the response so fetch_report_data_for_account doesn't request it again.
       prefetched_accounts[payroll_account.aggregator_account_id] = account_json
-      !account_json.dig("data", "connection") && account_json.dig("data", "monitoring_status").in?(PINWHEEL_ACCOUNT_STATUS_QUESTIONABLE_STATES)
+      !account_json.dig("data", "connected") && account_json.dig("data", "monitoring_status").in?(PINWHEEL_ACCOUNT_STATUS_QUESTIONABLE_STATES)
     rescue Faraday::ResourceNotFound
       true
     rescue => ex

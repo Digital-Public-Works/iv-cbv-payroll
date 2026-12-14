@@ -60,15 +60,15 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
     end
 
     context 'when an account is no longer in Pinwheel' do
-      let(:not_found_response) { { "data" => { "connection" => false, "monitoring_status" => "customer_disabled" } } }
+      let(:not_found_response) { { "data" => { "connected" => false, "monitoring_status" => "customer_disabled" } } }
 
       before do
-        allow(pinwheel_service).to receive(:fetch_account_api).with(account_id: account).and_return(not_found_response)
+        allow(pinwheel_service).to receive(:fetch_account).with(account_id: account).and_return(not_found_response)
         allow(payroll_account).to receive(:discard!)
       end
 
       it 'discards the account and raises NoValidAccountsError' do
-        expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::PinwheelReport::NoValidAccountsError)
+        expect { report.fetch }.to raise_error(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
         expect(payroll_account).to have_received(:discard!)
       end
     end
