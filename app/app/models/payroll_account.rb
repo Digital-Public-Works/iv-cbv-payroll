@@ -79,6 +79,10 @@ class PayrollAccount < ApplicationRecord
     raise NotImplementedError
   end
 
+  def one_to_one_employment_mapping?
+    false
+  end
+
   private
 
   # failed sync is not a userful report

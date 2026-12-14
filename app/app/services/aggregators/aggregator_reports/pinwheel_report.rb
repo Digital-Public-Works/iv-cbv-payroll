@@ -11,7 +11,6 @@ module Aggregators::AggregatorReports
     def initialize(pinwheel_service: nil, **params)
       super(**params)
       @pinwheel_service = pinwheel_service
-      @assumes_account_only_maps_to_one_employment = true
     end
 
     def fetch
@@ -115,10 +114,7 @@ module Aggregators::AggregatorReports
         to_pay_date: to_date
       )
       check_hours(json)
-      valid_paystubs_json = json["data"].select do |ps|
-        ps["earnings"]&.all? { |gp| valid_hours_value?(gp["hours"]) }
-      end
-      valid_paystubs_json.map { |paystub_json| Aggregators::ResponseObjects::Paystub.from_pinwheel(paystub_json) }
+      json["data"].map { |paystub_json| Aggregators::ResponseObjects::Paystub.from_pinwheel(paystub_json) }
     end
 
     def fetch_gigs(account_id:)

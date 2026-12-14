@@ -17,7 +17,6 @@ module Aggregators::AggregatorReports
       super(**params)
       @argyle_service = argyle_service
       @log_paystub_hours = log_paystub_hours
-      @assumes_account_only_maps_to_one_employment = false
     end
 
     def fetch

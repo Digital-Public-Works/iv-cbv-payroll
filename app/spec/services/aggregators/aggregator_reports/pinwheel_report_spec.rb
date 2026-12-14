@@ -81,7 +81,8 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
               "id" => "ps_1",
               "earnings" => [
                 { "hours" => "invalid", "category" => "salary" }
-              ]
+              ],
+              "deductions" => []
             }
           ]
         }
@@ -92,13 +93,14 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
         allow(NewRelic::EventLogger).to receive(:track)
       end
 
-      it 'adds a warning and tracks the event' do
+      it 'adds a warning, tracks the event, and keeps the invalid paystub' do
         report.fetch
         expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_1\)/)
         expect(NewRelic::EventLogger).to have_received(:track).with(
           TrackEvent::PinwheelDataUnexpectedHours,
           hash_including(warnings: include("Hours Invalid value received for hours (paystub: ps_1)"))
         )
+        expect(report.paystubs.map(&:id)).to include("ps_1")
       end
     end
 

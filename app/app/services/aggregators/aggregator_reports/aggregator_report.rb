@@ -7,7 +7,7 @@ module Aggregators::AggregatorReports
     class PaystubLimitExceededError < StandardError; end
 
     attr_accessor :fetched_days
-    attr_reader :payroll_accounts, :identities, :incomes, :employments, :gigs, :paystubs, :assumes_account_only_maps_to_one_employment
+    attr_reader :payroll_accounts, :identities, :incomes, :employments, :gigs, :paystubs
 
     # if any of the items are replaced, clear the cache of the previous copy of that data
     %i[payroll_accounts identities incomes employments gigs paystubs].each do |attribute|
@@ -60,8 +60,11 @@ module Aggregators::AggregatorReports
     end
 
     def build_account_report(account_id)
+      payroll_account = @payroll_accounts.find { |pa| pa.aggregator_account_id == account_id }
+      assumes_one_to_one = payroll_account&.one_to_one_employment_mapping?
+
       account_employment = pick_employment(@employments, @paystubs, account_id)
-      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id, assumes_account_only_maps_to_one_employment)
+      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id, assumes_one_to_one)
 
       # Note that, once we filter by employment match, we do not yet have a good solution for displaying multiple
       # incomes or identities at this time. We just take the first.

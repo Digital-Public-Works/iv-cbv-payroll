@@ -20,6 +20,7 @@ module Aggregators::FormatMethods::Pinwheel
       .map { |e| e["hours"] }
       .compact
       .max
+    base_hours = Float(base_hours, exception: false)
     return unless base_hours
 
     # Add overtime hours to the base hours, because they tend to be additional
@@ -29,16 +30,16 @@ module Aggregators::FormatMethods::Pinwheel
     # See FFS-1773.
     overtime_hours = earnings
       .filter { |e| e["category"] == "overtime" }
-      .sum { |e| e["hours"] || 0.0 }
+      .sum { |e| Float(e["hours"], exception: false) || 0.0 }
 
     base_hours + overtime_hours
   end
 
   def self.hours_by_earning_category(earnings)
     earnings
-      .filter { |e| e["hours"] && e["hours"] > 0 }
+      .filter { |e| Float(e["hours"], exception: false)&.positive? }
       .group_by { |e| e["category"] }
-      .transform_values { |earnings| earnings.sum { |e| e["hours"] } }
+      .transform_values { |earnings| earnings.sum { |e| Float(e["hours"], exception: false) || 0.0 } }
   end
 
   def self.total_earnings_amount(earnings)
