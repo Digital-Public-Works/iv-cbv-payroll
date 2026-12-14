@@ -237,8 +237,8 @@ class Cbv::BaseController < ApplicationController
     session[:cbv_flow_id] = nil
   end
 
-  # full page loads update the timer for determining end, nother else does
-  # otherwise frame updates and sycn events would never terminate the session
+  # full page loads update the timer for determining end, nothing else does
+  # otherwise frame updates and sync events would reset the timer
   def record_cbv_activity
     session[:last_seen] = Time.current.to_i if @cbv_flow && full_page_request?
   end
