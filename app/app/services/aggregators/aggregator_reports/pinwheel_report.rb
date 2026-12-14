@@ -4,8 +4,6 @@ module Aggregators::AggregatorReports
     include ActiveModel::Validations::Callbacks
     include Warnable
 
-    class NoValidAccountsError < StandardError; end
-
     attr_accessor :pinwheel_service
 
     validates_with Aggregators::Validators::UsefulReportValidator, on: :useful_report
@@ -50,7 +48,7 @@ module Aggregators::AggregatorReports
     def account_missing?(payroll_account)
       return false unless payroll_account.is_a?(PayrollAccount::Pinwheel)
 
-      account_json = @pinwheel_service.fetch_account_api(account_id: payroll_account.aggregator_account_id)
+      account_json = @pinwheel_service.fetch_account(account_id: payroll_account.aggregator_account_id)
       # Keep the response so fetch_report_data_for_account doesn't request it again.
       prefetched_accounts[payroll_account.aggregator_account_id] = account_json
       !account_json.dig("data", "connection") && account_json.dig("data", "monitoring_status").in?(PINWHEEL_ACCOUNT_STATUS_QUESTIONABLE_STATES)
