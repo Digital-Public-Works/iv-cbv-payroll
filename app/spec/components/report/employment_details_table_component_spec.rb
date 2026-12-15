@@ -69,7 +69,8 @@ RSpec.describe Report::EmploymentDetailsTableComponent, type: :component do
 
       it "renders employment details" do
         expect(subject.css("tbody tr:nth-child(1) th:nth-child(1)").to_html).to include "Employer phone"
-        expect(subject.css("tbody tr:nth-child(1) td:nth-child(2)").to_html).to include "+1612-659-7057"
+        expect(subject.css("tbody tr:nth-child(1) td:nth-child(2)").to_html).to include "612-659-7057"
+        expect(subject.css("tbody tr:nth-child(1) td:nth-child(2)").to_html).not_to include "+1"
 
         expect(subject.css("tbody tr:nth-child(2) th:nth-child(1)").to_html).to include "Employer address"
         expect(subject.css("tbody tr:nth-child(2) td:nth-child(2)").to_html).to include "20429 Pinwheel Drive, New York City, NY 99999"

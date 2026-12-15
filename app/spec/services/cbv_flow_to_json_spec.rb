@@ -292,10 +292,10 @@ RSpec.describe CbvFlowToJson do
       end
 
       describe "gig monthly summary mileage rate" do
-        let(:gig) { instance_double(Aggregators::ResponseObjects::Gig) }
+        let(:gig) { Aggregators::ResponseObjects::Gig.new(mileage: 10.0) }
 
         def mileage_expense(month_string, gigs)
-          summaries = { month_string => { total_gig_hours: 1, accrued_gross_earnings: 100, total_mileage: 10.0, gigs: gigs } }
+          summaries = { month_string => { total_gig_hours: 1, accrued_gross_earnings: 100, total_mileage: gigs.sum { |g| g.mileage || 0 }, gigs: gigs } }
           subject.send(:build_gig_monthly_summaries, summaries).first[:mileage_expenses].first
         end
 
@@ -309,6 +309,26 @@ RSpec.describe CbvFlowToJson do
 
         it "sends a null rate for a month with no gigs" do
           expect(mileage_expense("2025-03", [])[:rate]).to be_nil
+        end
+
+        it "sends null miles for a month with no gigs" do
+          expect(mileage_expense("2025-03", [])[:miles]).to be_nil
+        end
+
+        it "sends null miles, not zero, when no gig reports a distance (as with Pinwheel shifts)" do
+          no_distance = Aggregators::ResponseObjects::Gig.new(mileage: nil)
+
+          expect(mileage_expense("2025-03", [ no_distance, no_distance ])[:miles]).to be_nil
+        end
+
+        it "sends the total when only some gigs report a distance" do
+          no_distance = Aggregators::ResponseObjects::Gig.new(mileage: nil)
+
+          expect(mileage_expense("2025-03", [ gig, no_distance ])[:miles]).to eq(10.0)
+        end
+
+        it "sends zero miles when a gig reports a distance of zero" do
+          expect(mileage_expense("2025-03", [ Aggregators::ResponseObjects::Gig.new(mileage: 0.0) ])[:miles]).to eq(0.0)
         end
       end
     end

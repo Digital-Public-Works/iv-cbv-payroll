@@ -269,6 +269,73 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
     #   end
     # end
 
+    context "when the employer is not on the gig name list but its shifts are gig work" do
+      let(:days_ago_to_fetch_for_gig) { 182 }
+      let(:shifts_json) do
+        pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+          json["data"].each { |shift| shift["type"] = "rideshare" }
+        end
+      end
+      let(:older_shifts_json) do
+        pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+          json["data"] = json["data"].first(1).each { |shift| shift["type"] = "rideshare" }
+        end
+      end
+      let(:older_shifts_range) do
+        { account_id: account, from_start_date: days_ago_to_fetch_for_gig.days.ago, to_start_date: days_ago_to_fetch.days.ago - 1.day }
+      end
+
+      before do
+        allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch_for_gig.days.ago, to_pay_date: today).and_return(paystubs_json)
+        allow(pinwheel_service).to receive(:fetch_shifts_api).with(**older_shifts_range).and_return(older_shifts_json)
+      end
+
+      it "treats the account as gig" do
+        report.fetch
+
+        expect(report.employments.first.employer_name).to eq("Acme Corporation")
+        expect(report.employments.first.employment_type).to eq(:gig)
+      end
+
+      it "adds the shifts from the extra days of the gig lookback, then fetches paystubs once over it" do
+        report.fetch
+
+        expect(report.from_date).to eq(days_ago_to_fetch_for_gig.days.ago)
+        expect(pinwheel_service).to have_received(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch.days.ago, to_start_date: today).once
+        expect(pinwheel_service).to have_received(:fetch_shifts_api).with(**older_shifts_range).once
+        expect(pinwheel_service).to have_received(:fetch_paystubs_api).once
+        expect(pinwheel_service).to have_received(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch_for_gig.days.ago, to_pay_date: today)
+        expect(report.gigs.size).to eq(shifts_json["data"].size + 1)
+        expect(report.paystubs.size).to eq(paystubs_json["data"].size)
+      end
+
+      context "when the gig lookback is the same as the W2 lookback" do
+        let(:days_ago_to_fetch_for_gig) { 90 }
+
+        it "treats the account as gig with no extra shifts request" do
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+          expect(pinwheel_service).to have_received(:fetch_shifts_api).once
+          expect(pinwheel_service).to have_received(:fetch_paystubs_api).once
+        end
+      end
+    end
+
+    context "when the employer is not on the gig name list and its shifts are ordinary shifts" do
+      let(:days_ago_to_fetch_for_gig) { 182 }
+
+      it "stays W2 and makes the same requests as before, over the W2 lookback" do
+        report.fetch
+
+        expect(report.employments.first.employment_type).to eq(:w2)
+        expect(report.from_date).to eq(days_ago_to_fetch.days.ago)
+        expect(pinwheel_service).to have_received(:fetch_shifts_api).once
+        expect(pinwheel_service).to have_received(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch.days.ago, to_start_date: today)
+        expect(pinwheel_service).to have_received(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch.days.ago, to_pay_date: today).once
+      end
+    end
+
     context "in an agency configured to fetch 182 days of gig data" do
       let(:days_ago_to_fetch_for_gig) { 182 }
 

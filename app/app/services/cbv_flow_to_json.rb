@@ -215,7 +215,7 @@ class CbvFlowToJson
         gross_earnings: cents_to_dollars(month_data[:accrued_gross_earnings]),
         mileage_expenses: [
           {
-            miles: month_data[:total_mileage],
+            miles: mileage_miles(month_data),
             rate: mileage_rate_dollars(month_date, month_data)
           }
         ]
@@ -282,6 +282,13 @@ class CbvFlowToJson
         type: DEDUCTION_TYPE_MAP[deduction.try(:tax)] || "UNKNOWN"
       }
     end
+  end
+
+  # `null` if no value is provided
+  def mileage_miles(month_data)
+    return nil if Array(month_data[:gigs]).none? { |gig| gig.mileage.present? }
+
+    month_data[:total_mileage]
   end
 
   def mileage_rate_dollars(month_date, month_data)
