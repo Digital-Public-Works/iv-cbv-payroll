@@ -193,6 +193,57 @@ describe("help_controller", () => {
       expect(frame.getAttribute("src")).toBe("/help/username")
     })
 
+    describe("returning focus when the opener is hidden", () => {
+      const html = `
+        <button class="usa-menu-btn">Menu</button>
+        <a id="nav-help" href="#help-modal">Help</a>
+        <div class="usa-modal-wrapper is-visible" data-opener="nav-help">
+          <div id="help-modal" data-controller="help" data-help-url="/help">
+            <div data-help-target="content"></div>
+          </div>
+        </div>
+      `
+
+      async function closeModal() {
+        const wrapper = document.querySelector(".usa-modal-wrapper")
+        wrapper.classList.remove("is-visible")
+        wrapper.classList.add("is-hidden")
+        await flushMutations()
+      }
+
+      it("focuses the Menu button when the opener is no longer rendered", async () => {
+        application = await setupController(html)
+        document.querySelector("[data-help-target='content']").appendChild(frame)
+        // jsdom has no layout, so the opener reads as hidden.
+
+        await closeModal()
+
+        expect(document.activeElement).toBe(document.querySelector(".usa-menu-btn"))
+      })
+
+      it("leaves focus alone when the opener is still visible", async () => {
+        application = await setupController(html)
+        document.querySelector("[data-help-target='content']").appendChild(frame)
+        const opener = document.getElementById("nav-help")
+        opener.getClientRects = () => [{}]
+        opener.focus() // as USWDS does on close
+
+        await closeModal()
+
+        expect(document.activeElement).toBe(opener)
+      })
+
+      it("leaves focus alone when the Menu button isn't displayed", async () => {
+        application = await setupController(html)
+        document.querySelector("[data-help-target='content']").appendChild(frame)
+        document.querySelector(".usa-menu-btn").style.display = "none"
+
+        await closeModal()
+
+        expect(document.activeElement).not.toBe(document.querySelector(".usa-menu-btn"))
+      })
+    })
+
     it("ignores visibility changes on unrelated elements", async () => {
       application = await setupController(`
         <div class="usa-modal-wrapper is-visible">

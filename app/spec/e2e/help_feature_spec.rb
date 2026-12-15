@@ -218,6 +218,19 @@ RSpec.describe "Help Features", :js, type: :feature do
         page.send_keys(:tab)
         expect(page.evaluate_script("document.activeElement.closest('#help-modal') !== null")).to be(true)
       end
+
+      it "returns focus to the Menu button when the modal is closed" do
+        visit cbv_flow_employer_search_path
+
+        click_button I18n.t("shared.header.menu")
+        within(".usa-nav") { click_link I18n.t("shared.header.help") }
+        expect(page).to have_selector(".usa-modal__content", visible: true)
+
+        find("body").send_keys(:escape)
+        expect(page).not_to have_selector(".usa-modal__content", visible: true)
+
+        expect(page.evaluate_script("document.activeElement.classList.contains('usa-menu-btn')")).to be(true)
+      end
     end
 
     it "closes help modal when clicking close button" do
