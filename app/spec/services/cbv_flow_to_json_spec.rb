@@ -396,6 +396,40 @@ RSpec.describe CbvFlowToJson do
         end
       end
 
+      context "when the partner flag is on and the flow mixes Pinwheel and Argyle accounts" do
+        let(:pinwheel_report) do
+          report = build(:pinwheel_report, :with_pinwheel_account)
+          report.identities.first.ssn = masked_ssn
+          report
+        end
+        let(:aggregator_report) do
+          Aggregators::AggregatorReports::CompositeReport.new(
+            [ pinwheel_report, argyle_report ],
+            days_to_fetch_for_w2: 90,
+            days_to_fetch_for_gig: 90
+          )
+        end
+
+        before do
+          allow(mock_client_agency).to receive(:include_full_ssn).and_return(true)
+          allow(stub_fetcher).to receive(:fetch).and_return(full_ssn)
+        end
+
+        it "fetches the full SSN only for the Argyle account" do
+          payload
+
+          expect(stub_fetcher).to have_received(:fetch).with(hash_including(account_id: "argyle_report1")).at_least(:once)
+          expect(stub_fetcher).not_to have_received(:fetch).with(hash_including(account_id: "account1"))
+        end
+
+        it "keeps the last-four SSN for the Pinwheel account" do
+          ssns = payload[:employment_records].to_h { |r| [ r[:employer_information][:employer_name], r[:employee_information][:ssn] ] }
+
+          expect(ssns["ACME Corp."]).to eq(masked_ssn)
+          expect(ssns.except("ACME Corp.").values).to all(eq(full_ssn))
+        end
+      end
+
       context "when the partner flag is on but the fetcher returns nil" do
         before do
           allow(mock_client_agency).to receive(:include_full_ssn).and_return(true)

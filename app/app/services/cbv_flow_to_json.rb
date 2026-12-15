@@ -164,9 +164,12 @@ class CbvFlowToJson
     record
   end
 
+  # ssn on identity is always masked, so don't go get the full one unless we know the provider has it
+  # and the partner is configured to use it
   def computed_ssn(account_id, identity)
     return nil if identity.nil?
     return identity.ssn unless @current_agency&.include_full_ssn
+    return identity.ssn unless @aggregator_report.full_ssn_available_for?(account_id)
 
     full_ssn = full_ssn_fetcher.fetch(
       account_id: account_id,

@@ -99,7 +99,11 @@ module Aggregators::AggregatorReports
       # incomes or identities at this time. We just take the first.
       filtered_paystubs = @paystubs.filter(&employment_filter)
 
-      null_employment_paystubs = @paystubs.select(&null_employment_filter)
+      # Accounts from a provider that maps one account to one employment (Pinwheel)
+      # never carry an employment ID, so a blank one there is expected, not a data problem.
+      null_employment_paystubs = @paystubs
+        .select(&null_employment_filter)
+        .reject { |paystub| one_to_one_account_ids.include?(paystub.account_id) }
       notify_flagged_paystubs(null_employment_paystubs)
 
       AccountReport.new(
@@ -314,6 +318,18 @@ module Aggregators::AggregatorReports
       hours.blank? || (-10_000..10_000).cover?(Float(hours, exception: false))
     end
 
+    # argyle_service may be called later in the flow to get full SSN, which is populated late.
+    # this needs to be here or that call will crash.
+    # TODO: refactor so this report class doesn't know about argyle or pinwheel at all
+    def argyle_service
+      nil
+    end
+
+    # pinwheel doesn't have full SSN, it is always last 4 only
+    def full_ssn_available_for?(account_id)
+      @payroll_accounts.find { |pa| pa.aggregator_account_id == account_id }.is_a?(PayrollAccount::Argyle)
+    end
+
     def check_paystub_volume(paystub_count, payroll_account)
       max_paystubs = max_paystubs_per_account
       return if max_paystubs.nil? || max_paystubs <= 0
@@ -356,6 +372,10 @@ module Aggregators::AggregatorReports
       end
     end
 
+    def one_to_one_account_ids
+      @payroll_accounts.select(&:one_to_one_employment_mapping?).map(&:aggregator_account_id)
+    end
+
     # TODO: Tech Debt - this should migrate to the forthcoming Data Quality Service.
     def null_employment_filter
       # Create a filter that selects any entities that have null employment_id.
@@ -393,6 +413,7 @@ module Aggregators::AggregatorReports
 
     def full_ssn_fetcher_for(current_agency)
       return nil unless current_agency&.include_full_ssn
+      return nil unless @payroll_accounts.any? { |pa| pa.is_a?(PayrollAccount::Argyle) }
 
       Aggregators::Argyle::FullSsnFetcher.new(argyle_service: argyle_service)
     end
@@ -401,6 +422,7 @@ module Aggregators::AggregatorReports
       return nil if identity.nil?
       return identity.ssn unless current_agency&.include_full_ssn
       return identity.ssn unless fetcher.present?
+      return identity.ssn unless full_ssn_available_for?(account_id)
 
       full_ssn = fetcher.fetch(
         account_id: account_id,

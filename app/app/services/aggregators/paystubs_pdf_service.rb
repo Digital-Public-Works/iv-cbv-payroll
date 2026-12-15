@@ -62,7 +62,7 @@ module Aggregators
     end
 
     def accounts_for_service
-      @cbv_flow.payroll_accounts.pluck(:aggregator_account_id).compact
+      @cbv_flow.payroll_accounts.where(type: PayrollAccount::Argyle.sti_name).pluck(:aggregator_account_id).compact
     end
 
     # The report's own window when we have a report, otherwise the widest window

@@ -32,6 +32,18 @@ RSpec.describe Aggregators::AggregatorReports::CompositeReport, type: :service d
       expect(subject.employments.map(&:employer_name)).to contain_exactly('ACME Corp.', 'Argyle Test Corp.')
     end
 
+    it 'merges gigs from both reports' do
+      pinwheel_report.gigs = [ Aggregators::ResponseObjects::Gig.new(account_id: "account1") ]
+      argyle_report.gigs = [
+        Aggregators::ResponseObjects::Gig.new(account_id: "argyle_report1"),
+        Aggregators::ResponseObjects::Gig.new(account_id: "argyle_report1")
+      ]
+
+      expect(subject.gigs.map(&:account_id)).to contain_exactly("account1", "argyle_report1", "argyle_report1")
+      expect(subject.find_account_report("account1").gigs.length).to be(1)
+      expect(subject.find_account_report("argyle_report1").gigs.length).to be(2)
+    end
+
     it 'merges paystubs from both reports' do
       expect(subject.paystubs.length).to be(4)
       expect(subject.paystubs).to all(be_a(Aggregators::ResponseObjects::Paystub))
