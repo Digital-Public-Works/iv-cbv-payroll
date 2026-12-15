@@ -233,6 +233,13 @@ RSpec.describe "Help Features", :js, type: :feature do
       end
     end
 
+    it "marks the help dialog as aria-modal" do
+      visit cbv_flow_employer_search_path
+      click_link "Help"
+
+      expect(page).to have_selector("[role='dialog'][aria-modal='true']#help-modal", visible: true)
+    end
+
     it "closes help modal when clicking close button" do
       visit cbv_flow_employer_search_path
       click_link "Help"

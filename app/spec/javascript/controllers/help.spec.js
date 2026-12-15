@@ -88,6 +88,20 @@ describe("help_controller", () => {
     })
   })
 
+  describe("connect", () => {
+    it("marks the USWDS dialog wrapper as aria-modal", async () => {
+      application = await setupController(`
+        <div class="usa-modal-wrapper" role="dialog">
+          <div id="help-modal" data-controller="help" data-help-url="/help">
+            <div data-help-target="content"></div>
+          </div>
+        </div>
+      `)
+
+      expect(document.querySelector(".usa-modal-wrapper").getAttribute("aria-modal")).toBe("true")
+    })
+  })
+
   describe("opening from the collapsed mobile nav", () => {
     const navHtml = (triggerControls = "help-modal") => `
       <nav class="usa-nav">
