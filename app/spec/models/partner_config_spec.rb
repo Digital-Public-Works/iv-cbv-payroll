@@ -36,11 +36,19 @@ RSpec.describe PartnerConfig, type: :model do
       expect(partner_config.errors.attribute_names).to include(:percent_argyle, :percent_pinwheel)
     end
 
-    it "only allows known Pinwheel environments" do
-      partner_config.pinwheel_environment = "staging"
+    it "only allows the Pinwheel environments in use (sandbox and production)" do
+      %w[staging development].each do |environment|
+        partner_config.pinwheel_environment = environment
 
-      expect(partner_config).not_to be_valid
-      expect(partner_config.errors[:pinwheel_environment]).to be_present
+        expect(partner_config).not_to be_valid
+        expect(partner_config.errors[:pinwheel_environment]).to be_present
+      end
+
+      %w[sandbox production].each do |environment|
+        partner_config.pinwheel_environment = environment
+
+        expect(partner_config).to be_valid
+      end
     end
   end
 end
