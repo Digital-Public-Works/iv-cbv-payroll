@@ -184,7 +184,7 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
 
         it 'adds a warning' do
           # Stub the transformer to avoid ArgumentError in max
-          allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_return(double('paystub', id: 'ps_mixed', account_id: account))
+          allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_return(instance_double(Aggregators::ResponseObjects::Paystub, id: 'ps_mixed', account_id: account))
           report.fetch
           expect(report.warnings[:hours]).to include(/Invalid value received for hours \(paystub: ps_mixed\)/)
         end
