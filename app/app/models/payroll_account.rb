@@ -79,6 +79,12 @@ class PayrollAccount < ApplicationRecord
     raise NotImplementedError
   end
 
+  # per provider - true if a single account represents one employment, false if an
+  # account may represent more than one employment
+  def one_to_one_employment_mapping?
+    false
+  end
+
   private
 
   # failed sync is not a userful report

@@ -4,6 +4,7 @@ class ApplicationController < ActionController::Base
   helper :view
   helper_method :current_agency, :show_menu?
   around_action :switch_locale
+  around_action :add_newrelic_partner_metadata
   before_action :add_newrelic_metadata
   before_action :redirect_if_maintenance_mode
   before_action :enable_mini_profiler_in_demo
@@ -108,6 +109,28 @@ class ApplicationController < ActionController::Base
     }
 
     NewRelic::Agent.add_custom_attributes(attributes)
+  end
+
+  # tag newrelic data with partner id so we know which partner the error came from
+  def add_newrelic_partner_metadata
+    yield
+  ensure
+    begin
+      NewRelic::Agent.add_custom_attributes({
+        client_agency_id: newrelic_client_agency_id,
+        cbv_flow_id: @cbv_flow.try(:id)
+      }.compact)
+    rescue => ex
+      # Never let tagging replace the original error.
+      Rails.logger.warn("Unable to add New Relic partner metadata: #{ex.class} #{ex.message}")
+    end
+  end
+
+  def newrelic_client_agency_id
+    @cbv_flow.try(:client_agency_id).presence ||
+      current_user.try(:client_agency_id).presence ||
+      params[:client_agency_id].presence ||
+      detect_client_agency_from_domain
   end
 
   def event_logger

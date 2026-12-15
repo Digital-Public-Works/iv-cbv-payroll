@@ -1,4 +1,5 @@
 .PHONY : \
+	build-assets \
 	release-build \
 	test
 
@@ -23,7 +24,8 @@ __check_defined = \
 # Constants
 ##################################################
 
-APP_NAME := app-rails
+# The Rails service in docker-compose.yml
+COMPOSE_SERVICE := app_rails
 
 # Support other container tools like `finch`
 ifdef CONTAINER_CMD
@@ -39,19 +41,27 @@ endif
 ifeq "$(RAILS_RUN_APPROACH)" "local"
 BUNDLE_EXEC_CMD := bundle exec
 else
-BUNDLE_EXEC_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(APP_NAME) bundle exec
+BUNDLE_EXEC_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(COMPOSE_SERVICE) bundle exec
 endif
 
 ifeq "$(RAILS_RUN_APPROACH)" "local"
 RAILS_RUN_CMD := bundle exec rails
 else
-RAILS_RUN_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(APP_NAME) bundle exec rails
+RAILS_RUN_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(COMPOSE_SERVICE) bundle exec rails
 endif
 
 ifeq "$(RAILS_RUN_APPROACH)" "local"
 RUBY_RUN_CMD :=
 else
-RUBY_RUN_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(APP_NAME)
+RUBY_RUN_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm $(COMPOSE_SERVICE)
+endif
+
+# The compose service sets RAILS_ENV=development, and spec/rails_helper.rb only
+# defaults it to test when unset, so tests must set it explicitly.
+ifeq "$(RAILS_RUN_APPROACH)" "local"
+TEST_RUN_CMD := RAILS_ENV=test
+else
+TEST_RUN_CMD := $(DOCKER_CMD) compose run $(DOCKER_EXEC_ARGS) --rm -e RAILS_ENV=test $(COMPOSE_SERVICE)
 endif
 
 # Docker user configuration
@@ -80,17 +90,14 @@ export RUN_UID
 ##################################################
 
 
-.env: local.env.example
-	@([ -f .env ] && echo ".env file already exists, but local.env.example is newer (or you just switched branches), check for any updates" && touch .env) || cp local.env.example .env
-
 init-container: ## Initialize the project for running in a container
-init-container: .env build init-db
+init-container: build init-db
 
 init-native: ## Initialize the project for running natively
-init-native: .env deps-native init-db
+init-native: deps-native init-db
 
 init-db: ## Initialize the project database
-init-db: .env db-up wait-on-db db-migrate db-test-prepare db-seed
+init-db: db-up db-migrate db-test-prepare db-seed build-assets
 
 deps-native: ## Install dependencies
 	bundle install
@@ -106,7 +113,7 @@ clean-native: ## Remove native installs
 	git checkout vendor/bundle/.keep
 
 clean-container: ## Remove just the container related volumes
-	$(DOCKER_CMD) compose down --volumes $(APP_NAME)
+	$(DOCKER_CMD) compose down --volumes $(COMPOSE_SERVICE)
 
 ##################################################
 # Build & Run
@@ -121,7 +128,7 @@ release-build:
 		.
 
 build: ## Build the Docker container
-	$(DOCKER_CMD) compose build $(APP_NAME)
+	$(DOCKER_CMD) compose build $(COMPOSE_SERVICE)
 
 clean-volumes: ## Remove container volumes (which includes the DB state)
 	$(DOCKER_CMD) compose down --volumes
@@ -131,7 +138,7 @@ start-native: db-up
 	./bin/dev
 
 start-container: ## Run within Docker
-	$(DOCKER_CMD) compose up $(APP_NAME)
+	$(DOCKER_CMD) compose up $(COMPOSE_SERVICE)
 
 stop-containers: ## Stop Docker
 	$(DOCKER_CMD) compose down
@@ -141,7 +148,7 @@ stop-containers: ## Stop Docker
 ##################################################
 
 db-up: ## Run just the database container
-	$(DOCKER_CMD) compose up --remove-orphans --detach database
+	$(DOCKER_CMD) compose up --remove-orphans --detach --wait postgres
 
 db-migrate: ## Run database migrations
 	$(RAILS_RUN_CMD) db:migrate
@@ -158,15 +165,24 @@ db-reset: ## Reset the database
 db-console: ## Access the rails db console
 	$(RAILS_RUN_CMD) dbconsole
 
-wait-on-db:
-	./bin/wait-for-local-postgres.sh
+wait-on-db: ## Wait until the database container is healthy
+	$(DOCKER_CMD) compose up --detach --wait postgres
 
 ##################################################
 # Testing
 ##################################################
 
-test: ## Run the test suite
-	$(RUBY_RUN_CMD) ./bin/rspec
+# PDF specs render the compiled stylesheet, which is git-ignored; without it
+# Sprockets falls back to compiling the Sass itself and fails (no sassc gem).
+# Rebuilt when any stylesheet is newer than the last build.
+app/assets/builds/application.css: $(shell find app/assets/stylesheets -type f)
+	$(MAKE) build-assets
+
+build-assets: ## Build the JS and CSS bundles into app/assets/builds
+	$(RUBY_RUN_CMD) sh -c "npm run build && npm run build:css"
+
+test: app/assets/builds/application.css ## Run the test suite; pass args="spec/path_spec.rb" to run specific specs
+	$(TEST_RUN_CMD) ./bin/rspec $(args)
 
 ##################################################
 # Lint & Formatting

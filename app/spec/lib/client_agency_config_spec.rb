@@ -18,7 +18,7 @@ RSpec.describe ClientAgencyConfig do
       partner_id: 'foo',
       name: 'Foo Agency Name',
       timezone: 'America/Los_Angeles',
-      argyle_environment: 'foo',
+      argyle_environment: 'sandbox',
       pay_income_days_w2: 90,
       pay_income_days_gig: 182,
       partner_identifier_name: 'first_name'
@@ -270,6 +270,19 @@ RSpec.describe ClientAgencyConfig do
 
       # Past the TTL: the agency is reloaded from the database.
       fake_time = ClientAgencyConfig::CACHE_TTL_SECONDS + 1
+      expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
+    end
+
+    it "reloads a partner before the TTL once it is expired" do
+      config = described_class.new(true)
+      fake_time = 0.0
+      allow(config).to receive(:now) { fake_time }
+
+      expect(config["foo"].agency_name).to eq("Foo Agency Name")
+
+      sample_config.update!(name: "Renamed Foo Agency")
+      config.expire("foo")
+
       expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
     end
   end
