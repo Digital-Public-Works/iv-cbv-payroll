@@ -11,8 +11,12 @@ module Aggregators::FormatMethods::Pinwheel
     "Instacart (Full Service Shopper)", "Lyft (Driver)", "OnlyFans",
     "Patreon (Freelancer)", "Poshmark (Seller)", "Postmates (Fleet)",
     "Roadie", "Shipt (Shopper)", "Shopify Store", "Thumbtack, Inc.",
-    "Twitch", "Uber (Driver)", "Via (Driver)", "Wonolo"
+    "Twitch", "Uber (Driver)", "Via (Driver)", "Wonolo",
+    "Spark (Driver)", "Uber Eats (Driver)"
   ]
+
+  # high confidence that these 'shift types' mean 'gig'
+  GIG_SHIFT_TYPES = %w[rideshare delivery]
 
   def self.hours(earnings)
     base_hours = earnings
@@ -43,7 +47,7 @@ module Aggregators::FormatMethods::Pinwheel
   end
 
   def self.total_earnings_amount(earnings)
-    earnings.sum { |earning| earning["amount"] }
+    earnings.sum { |earning| earning["amount"] || 0 }
   end
 
   def self.employment_type(employer_name)
@@ -52,5 +56,12 @@ module Aggregators::FormatMethods::Pinwheel
     else
       :w2
     end
+  end
+
+  # if most shift types are in the 'gig type' list, treat this as gig work
+  def self.gig_shift_types?(shift_types)
+    return false if shift_types.empty?
+
+    shift_types.count { |type| GIG_SHIFT_TYPES.include?(type) } > shift_types.size / 2.0
   end
 end

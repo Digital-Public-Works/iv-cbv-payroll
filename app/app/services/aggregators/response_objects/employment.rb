@@ -20,7 +20,7 @@ module Aggregators::ResponseObjects
         employer_name: response_body["employer_name"],
         start_date: response_body["start_date"],
         termination_date: response_body["termination_date"],
-        status: response_body["status"],
+        status: report_status(response_body["status"]),
         employer_phone_number: response_body.dig("employer_phone_number", "value"),
         employer_address: response_body.dig("employer_address", "raw"),
         employment_type: Aggregators::FormatMethods::Pinwheel.employment_type(response_body["employer_name"]),
@@ -28,6 +28,12 @@ module Aggregators::ResponseObjects
         employer_id: response_body["id"],
         employment_matching_id: response_body["id"]
       )
+    end
+
+    # furloughed may come from Pinwheel, coerce to inactive
+    # TODO: look into this at some point and verify this is correct behavior, low pri
+    def self.report_status(status)
+      status == "furloughed" ? "inactive" : status
     end
 
     # mini helper method

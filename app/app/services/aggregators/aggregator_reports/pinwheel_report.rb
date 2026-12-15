@@ -70,16 +70,38 @@ module Aggregators::AggregatorReports
     end
 
     def fetch_report_data_for_account(account)
-      @identities.append(fetch_identity(account_id: account.aggregator_account_id))
-      @employments.append(fetch_employment(account_id: account.aggregator_account_id))
+      account_id = account.aggregator_account_id
+      @identities.append(fetch_identity(account_id: account_id))
+      employment = fetch_employment(account_id: account_id)
+      @employments.append(employment)
 
       if account.job_succeeded?("income")
-        @incomes.append(fetch_income(account_id: account.aggregator_account_id))
+        @incomes.append(fetch_income(account_id: account_id))
       end
 
-      @paystubs.append(*fetch_paystubs(account_id: account.aggregator_account_id))
-      @gigs.append(*fetch_gigs(account_id: account.aggregator_account_id))
-      check_paystub_volume(@paystubs.count { |ps| ps.account_id == account.aggregator_account_id }, account)
+      # get shifts first to determine if it is gig work or not
+      shifts_from = from_date
+      gigs = fetch_gigs(account_id: account_id, from: shifts_from, to: to_date)
+      if classify_as_gig_from_shifts(employment, gigs) && from_date < shifts_from
+        # gig lookback reaches further back: add the shifts from the extra days
+        gigs += fetch_gigs(account_id: account_id, from: from_date, to: shifts_from - 1.day)
+      end
+      @gigs.append(*gigs)
+
+      paystubs = fetch_paystubs(account_id: account_id)
+      @paystubs.append(*paystubs)
+      check_paystub_volume(paystubs.size, account)
+    end
+
+    # determine if w2 or gig; true when the account was reclassified as gig
+    def classify_as_gig_from_shifts(employment, gigs)
+      return false if employment.nil? || employment.employment_type == :gig
+      return false unless Aggregators::FormatMethods::Pinwheel.gig_shift_types?(gigs.map(&:gig_type))
+
+      Rails.logger.info("PinwheelReport: treating account #{employment.account_id} as gig based on its shift types")
+      employment.employment_type = :gig
+      @fetched_days = @days_to_fetch_for_gig
+      true
     end
 
     def provider
@@ -113,11 +135,11 @@ module Aggregators::AggregatorReports
       json["data"].map { |paystub_json| Aggregators::ResponseObjects::Paystub.from_pinwheel(paystub_json) }
     end
 
-    def fetch_gigs(account_id:)
+    def fetch_gigs(account_id:, from:, to:)
       gigs_json = @pinwheel_service.fetch_shifts_api(
         account_id: account_id,
-        from_start_date: from_date,
-        to_start_date: to_date
+        from_start_date: from,
+        to_start_date: to
       )
       gigs_json["data"].map { |gig_json| Aggregators::ResponseObjects::Gig.from_pinwheel(gig_json) }
     end
