@@ -20,7 +20,12 @@ module AdminApi
       "endpoint" => "Test only",
       "force_path_style" => "Test only",
       "custom_headers" => "May carry auth tokens",
-      "public_key" => "GPG public key; when set, files are encrypted before upload"
+      "public_key" => "GPG public key; when set, files are encrypted before upload",
+      "argyle_enabled" => "At least one of Argyle and Pinwheel must be enabled",
+      "pinwheel_enabled" => "At least one of Argyle and Pinwheel must be enabled",
+      "pinwheel_environment" => "Required when Pinwheel is enabled",
+      "percent_argyle" => "Share of employers found in both providers sent to Argyle; the two percentages must add up to 100",
+      "percent_pinwheel" => "Share of employers found in both providers sent to Pinwheel; the two percentages must add up to 100"
     }.freeze
 
     USAGE_LABELS = { "invitation_attributes" => "Invitation", "landing_page_attributes" => "Landing page", "applicant_input_page" => "Applicant input page" }.freeze
@@ -46,6 +51,7 @@ module AdminApi
       case name
       when "pay_income_days_w2", "pay_income_days_gig" then field.merge!(type: "enum", enum: L::VALID_PAY_INCOME_DAYS)
       when "argyle_environment" then field.merge!(type: "enum", enum: L::VALID_ARGYLE_ENVIRONMENTS)
+      when "pinwheel_environment" then field.merge!(type: "enum", enum: L::VALID_PINWHEEL_ENVIRONMENTS)
       end
       field.compact
     end
