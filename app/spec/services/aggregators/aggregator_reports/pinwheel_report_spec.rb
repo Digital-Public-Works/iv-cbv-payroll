@@ -196,12 +196,12 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
             "data" => [
               {
                 "id" => "ps_1",
-                "earnings" => [{ "hours" => "invalid", "category" => "salary" }],
+                "earnings" => [ { "hours" => "invalid", "category" => "salary" } ],
                 "deductions" => []
               },
               {
                 "id" => "ps_2",
-                "earnings" => [{ "hours" => "bad", "category" => "salary" }],
+                "earnings" => [ { "hours" => "bad", "category" => "salary" } ],
                 "deductions" => []
               }
             ]
