@@ -38,7 +38,7 @@ RSpec.describe Transmitters::S3Transmitter, :integration do
   end
 
   before do
-    allow(mock_client_agency).to receive_messages(id: "sandbox", logo_path: "", report_customization_show_earnings_list: true, timezone: "America/New_York", partner_identifier_name: "case_number", applicant_attributes: {}, include_paystubs: false)
+    allow(mock_client_agency).to receive_messages(id: "sandbox", logo_path: "", report_customization_show_earnings_list: true, timezone: "America/New_York", partner_identifier_name: "case_number", applicant_attributes: {}, include_paystubs: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox")
 
     stub_pdf_generation(label: "S3Transmitter (unencrypted) integration test")
   end
@@ -107,7 +107,7 @@ RSpec.describe Transmitters::S3Transmitter, :integration do
     end
 
     before do
-      allow(mock_client_agency).to receive_messages(include_paystubs: true, argyle_environment: "mock")
+      allow(mock_client_agency).to receive_messages(include_paystubs: true, argyle_environment: "mock", pinwheel_environment: "mock")
       allow_any_instance_of(Aggregators::PaystubsPdfService).to receive(:generate)
         .and_return(Aggregators::PaystubsPdfService::Result.new(
           content: paystubs_pdf_bytes,
