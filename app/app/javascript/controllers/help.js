@@ -72,6 +72,8 @@ export default class extends Controller {
   }
 
   connect() {
+    // USWDS doesn't set aria-modal. VoiceOver needs it to keep rotor options inside the the dialog.
+    this.element.closest(".usa-modal-wrapper")?.setAttribute("aria-modal", "true")
     document.addEventListener("click", this.handleClick)
     document.addEventListener("click", this.closeMobileNavBeforeOpening, { capture: true })
     this.contentTarget.addEventListener("turbo:frame-load", this.handleFrameLoad)
