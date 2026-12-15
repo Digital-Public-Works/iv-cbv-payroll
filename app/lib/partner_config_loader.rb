@@ -44,6 +44,7 @@ class PartnerConfigLoader
   CREDENTIAL_ATTRS = %w[
     partner_id
     argyle_environment weekly_report_recipients website
+    argyle_enabled pinwheel_enabled pinwheel_environment percent_argyle percent_pinwheel
   ].freeze
 
   # Structural (non-column) top-level keys, partitioned the same way.
@@ -74,6 +75,9 @@ class PartnerConfigLoader
   # Credential attrs that must be present (with a valid value) in every env.
   REQUIRED_CREDENTIAL_ATTRS = %w[argyle_environment].freeze
   VALID_ARGYLE_ENVIRONMENTS = %w[sandbox production].freeze
+  VALID_PINWHEEL_ENVIRONMENTS = %w[sandbox production].freeze
+  PROVIDER_ENABLED_ATTRS = %w[argyle_enabled pinwheel_enabled].freeze
+  PROVIDER_PERCENT_ATTRS = %w[percent_argyle percent_pinwheel].freeze
 
   # Config keys each transmission method must supply, per method_type. Enforced
   # so a credentials file that omits (or leaves blank) a value fails loudly at
@@ -249,6 +253,7 @@ class PartnerConfigLoader
     validate_no_unknown_nested_keys
     validate_required_attrs
     validate_required_credential_attrs
+    validate_providers
     validate_transmission_methods
     validate_required_credential_keys
     validate_webhook_contract_version
@@ -540,6 +545,36 @@ class PartnerConfigLoader
       add_error("Missing required credential: argyle_environment", "argyle_environment")
     elsif !VALID_ARGYLE_ENVIRONMENTS.include?(env.to_s)
       add_error("Invalid argyle_environment '#{env}'. Valid: #{VALID_ARGYLE_ENVIRONMENTS.join(', ')}", "argyle_environment")
+    end
+  end
+
+  def validate_providers
+    values = (PROVIDER_ENABLED_ATTRS + PROVIDER_PERCENT_ATTRS).index_with do |attr|
+      @credentials_data.key?(attr) ? @credentials_data[attr] : PartnerConfig.column_defaults[attr]
+    end
+
+    PROVIDER_ENABLED_ATTRS.each do |attr|
+      add_error("#{attr} must be true or false", attr) unless [ true, false ].include?(values[attr])
+    end
+    PROVIDER_PERCENT_ATTRS.each do |attr|
+      value = values[attr]
+      add_error("#{attr} must be a whole number from 0 to 100", attr) unless value.is_a?(Integer) && value.between?(0, 100)
+    end
+    return unless valid?
+
+    unless values.values_at(*PROVIDER_ENABLED_ATTRS).any?
+      add_error("At least one payroll provider (Argyle or Pinwheel) must be enabled", "argyle_enabled")
+    end
+    total = values.values_at(*PROVIDER_PERCENT_ATTRS).sum
+    unless total == 100
+      add_error("percent_argyle and percent_pinwheel must add up to 100 (they add up to #{total})", "percent_argyle")
+    end
+
+    pinwheel_env = @credentials_data[:pinwheel_environment]
+    if pinwheel_env.blank?
+      add_error("pinwheel_environment is required when Pinwheel is enabled", "pinwheel_environment") if values["pinwheel_enabled"]
+    elsif !VALID_PINWHEEL_ENVIRONMENTS.include?(pinwheel_env.to_s)
+      add_error("Invalid pinwheel_environment '#{pinwheel_env}'. Valid: #{VALID_PINWHEEL_ENVIRONMENTS.join(', ')}", "pinwheel_environment")
     end
   end
 

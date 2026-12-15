@@ -68,6 +68,16 @@ module ReportViewHelper
     end
   end
 
+  def format_phone_number(phone_number)
+    return phone_number if phone_number.blank?
+
+    digits = phone_number.to_s.gsub(/\D/, "")
+    digits = digits[1..] if digits.length == 11 && digits.start_with?("1")
+    return phone_number unless digits.length == 10
+
+    number_to_phone(digits)
+  end
+
   def format_string(string)
     return I18n.t("shared.not_applicable") if string.blank?
 

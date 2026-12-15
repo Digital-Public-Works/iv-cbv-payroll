@@ -27,7 +27,7 @@ RSpec.describe Transmitters::S3Transmitter do
   let(:transmission_method_configuration) { {} }
 
   before do
-    allow(mock_client_agency).to receive_messages(id: "sandbox", timezone: "UTC", applicant_attributes: {}, partner_identifier_name: "case_number", argyle_environment: "sandbox")
+    allow(mock_client_agency).to receive_messages(id: "sandbox", timezone: "UTC", applicant_attributes: {}, partner_identifier_name: "case_number", argyle_environment: "sandbox", pinwheel_environment: "sandbox")
     allow(S3Service).to receive(:new).and_return(s3_service)
     allow_any_instance_of(PdfService).to receive(:generate)
       .and_return(OpenStruct.new(content: "fake-pdf-content", file_size: 16, page_count: 2))

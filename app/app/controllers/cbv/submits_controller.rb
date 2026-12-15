@@ -87,7 +87,8 @@ class Cbv::SubmitsController < Cbv::BaseController
     begin
       paystubs_result = Aggregators::PaystubsPdfService.new(
         cbv_flow: @cbv_flow,
-        argyle_service: Aggregators::Sdk::ArgyleService.new(current_agency.argyle_environment)
+        argyle_service: Aggregators::Sdk::ArgyleService.new(current_agency.argyle_environment),
+        pinwheel_service: Aggregators::Sdk::PinwheelService.new(current_agency.pinwheel_environment)
       ).generate
       merge_pdfs(report_pdf, paystubs_result.content)
     rescue Aggregators::PaystubsPdfService::NoPaystubsError => e

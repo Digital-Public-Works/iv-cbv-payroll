@@ -31,6 +31,7 @@ module Aggregators::ResponseObjects
       end
 
       new(
+        id: response_body["id"],
         account_id: response_body["account_id"],
         gross_pay_amount: response_body["gross_pay_amount"],
         net_pay_amount: response_body["net_pay_amount"],
@@ -48,7 +49,8 @@ module Aggregators::ResponseObjects
             amount: deduction["amount"],
           )
         end,
-        employment_id: nil # Not provided
+        employment_id: nil, # Not provided
+        payroll_document_id: response_body.dig("document", "id")
       )
     end
 
@@ -96,7 +98,7 @@ module Aggregators::ResponseObjects
       GenericEventTracker.new.track(TrackEvent::PinwheelPaystubHours, nil, {
         time: Time.now.to_i,
         cbv_applicant_id: cbv_applicant_id,
-        gross_pay_sum: gross_pay_total,
+        gross_pay_sum: gross_pay_total
       })
     end
 

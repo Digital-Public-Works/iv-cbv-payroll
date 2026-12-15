@@ -24,6 +24,14 @@ module Aggregators::Sdk
     WEBHOOKS_ENDPOINT = "/v1/webhooks"
     END_USERS = "/v1/end_users"
 
+    # largets page size per pinwheel documents
+    PAGE_LIMIT = 100
+
+    # guard for infinite response
+    MAX_PAGINATION_PAGES = 100
+
+    class PaginationError < StandardError; end
+
     def initialize(environment, api_key = nil)
       @api_key = api_key || ENVIRONMENTS.fetch(environment.to_sym)[:api_key]
       @environment = ENVIRONMENTS.fetch(environment.to_sym) { |env| raise KeyError.new("Aggregators::Sdk::PinwheelService unknown environment: #{env}") }
@@ -71,11 +79,12 @@ module Aggregators::Sdk
     end
 
     def fetch_paystubs_api(account_id:, **params)
-      @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/paystubs"), params).body
+      with_pagination("#{ACCOUNTS_ENDPOINT}/#{account_id}/paystubs", params)
     end
 
-    def fetch_shifts_api(account_id:)
-      @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/shifts")).body
+    def fetch_shifts_api(account_id:, from_start_date: nil, to_start_date: nil)
+      params = { from_start_date: from_start_date, to_start_date: to_start_date }.compact
+      with_pagination("#{ACCOUNTS_ENDPOINT}/#{account_id}/shifts", params)
     end
 
     def fetch_employment_api(account_id:)
@@ -88,6 +97,33 @@ module Aggregators::Sdk
 
     def fetch_income_api(account_id:)
       @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/income")).body
+    end
+
+    def fetch_payroll_document_file(file_url:)
+      uri = URI.parse(file_url)
+      # Pinwheel document URLs are typically S3 signed URLs.
+      # We should still be careful about where we send requests.
+      unless uri.scheme == "https" && uri.host.present?
+        raise ArgumentError, "PinwheelService: refusing to fetch storage URL #{uri.scheme.inspect}"
+      end
+
+      # Check if it's an internal address
+      literal = begin
+        IPAddr.new(uri.host)
+      rescue IPAddr::InvalidAddressError
+        nil
+      end
+
+      if literal && (literal.loopback? || literal.link_local? || literal.private?)
+        raise ArgumentError, "PinwheelService: refusing to fetch internal address #{uri.host.inspect}"
+      end
+
+      # Use a clean Faraday connection without Pinwheel headers
+      conn = Faraday.new do |c|
+        c.response :raise_error
+      end
+      resp = conn.get(file_url)
+      [ resp.body, resp.headers["content-type"] ]
     end
 
     def fetch_platform(platform_id)
@@ -133,6 +169,31 @@ module Aggregators::Sdk
         status: "active",
         version: PINWHEEL_VERSION
       }.to_json).body
+    end
+
+    def with_pagination(endpoint, params = {})
+      data = []
+      cursor = nil
+      pages = 0
+
+      loop do
+        page_params = { limit: PAGE_LIMIT }.merge(params)
+        page_params[:cursor] = cursor if cursor.present?
+        response = @http.get(build_url(endpoint), page_params).body
+        data.concat(Array(response["data"]))
+
+        cursor = response.dig("meta", "next_cursor")
+        break if cursor.blank?
+
+        pages += 1
+        if pages >= MAX_PAGINATION_PAGES
+          raise PaginationError,
+            "PinwheelService: pagination exceeded #{MAX_PAGINATION_PAGES} pages for #{endpoint}; " \
+            "refusing to return truncated results"
+        end
+      end
+
+      { "meta" => { "count" => data.size, "next_cursor" => nil }, "data" => data }
     end
 
     def generate_signature_digest(timestamp, raw_body)

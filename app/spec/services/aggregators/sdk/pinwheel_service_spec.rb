@@ -171,6 +171,50 @@ RSpec.describe Aggregators::Sdk::PinwheelService, type: :service do
 
       expect(response['data'].first['type']).to eq('shift')
     end
+
+    it "passes the start date range and page limit" do
+      service.fetch_shifts_api(account_id: account_id, from_start_date: "2025-01-01", to_start_date: "2025-03-31")
+
+      expect(
+        a_request(:get, %r{/v1/accounts/#{account_id}/shifts})
+          .with(query: { from_start_date: "2025-01-01", to_start_date: "2025-03-31", limit: "100" })
+      ).to have_been_made.once
+    end
+  end
+
+  describe "pagination" do
+    let(:account_id) { SecureRandom.uuid }
+    let(:paystubs_url) { %r{/v1/accounts/#{account_id}/paystubs} }
+
+    def page(ids, next_cursor)
+      {
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { meta: { count: ids.size, next_cursor: next_cursor }, data: ids.map { |id| { id: id } } }.to_json
+      }
+    end
+
+    it "follows next_cursor until it is null and combines every page" do
+      stub_request(:get, paystubs_url)
+        .with(query: { from_pay_date: "2025-01-01", limit: "100" })
+        .to_return(page(%w[a b], "cursor-2"))
+      stub_request(:get, paystubs_url)
+        .with(query: { from_pay_date: "2025-01-01", limit: "100", cursor: "cursor-2" })
+        .to_return(page(%w[c], nil))
+
+      response = service.fetch_paystubs_api(account_id: account_id, from_pay_date: "2025-01-01")
+
+      expect(response["data"].map { |d| d["id"] }).to eq(%w[a b c])
+      expect(response["meta"]).to eq("count" => 3, "next_cursor" => nil)
+    end
+
+    it "raises rather than returning truncated results when the cursor never ends" do
+      stub_const("#{described_class}::MAX_PAGINATION_PAGES", 3)
+      stub_request(:get, paystubs_url).to_return(page(%w[a], "same-cursor"))
+
+      expect { service.fetch_paystubs_api(account_id: account_id) }
+        .to raise_error(described_class::PaginationError)
+    end
   end
 
   describe "#fetch_platform" do
@@ -191,6 +235,33 @@ RSpec.describe Aggregators::Sdk::PinwheelService, type: :service do
     end
   end
 
+  describe "#fetch_payroll_document_file" do
+    let(:file_url) { "https://s3.amazonaws.com/bucket/paystub.pdf" }
+    let(:content_type) { "application/pdf" }
+    let(:body) { "PDF_CONTENT" }
+
+    it "fetches the file using a clean Faraday connection" do
+      stub_request(:get, file_url)
+        .to_return(status: 200, body: body, headers: { "Content-Type" => content_type })
+
+      fetched_body, fetched_content_type = service.fetch_payroll_document_file(file_url: file_url)
+
+      expect(fetched_body).to eq(body)
+      expect(fetched_content_type).to eq(content_type)
+    end
+
+    it "raises ArgumentError for non-https URLs" do
+      expect {
+        service.fetch_payroll_document_file(file_url: "http://example.com/paystub.pdf")
+      }.to raise_error(ArgumentError, /refusing to fetch storage URL/)
+    end
+
+    it "raises ArgumentError for internal addresses" do
+      expect {
+        service.fetch_payroll_document_file(file_url: "https://127.0.0.1/paystub.pdf")
+      }.to raise_error(ArgumentError, /refusing to fetch internal address/)
+    end
+  end
 
   describe "#fetch_account" do
     let(:account_id) { SecureRandom.uuid }
