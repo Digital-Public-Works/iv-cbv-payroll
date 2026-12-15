@@ -336,6 +336,91 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
       end
     end
 
+    context "when the employer is on the gig name list" do
+      let(:days_ago_to_fetch_for_gig) { 182 }
+      let(:employer_name) { "Lyft (Driver)" }
+      let(:shift_type) { "rideshare" }
+      let(:employments_json) do
+        pinwheel_load_relative_json_file('request_employment_info_response.json').tap do |json|
+          json["data"]["employer_name"] = employer_name
+        end
+      end
+      let(:gig_window_shifts_json) do
+        pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+          dates = [ 10.days.ago, 60.days.ago, 120.days.ago ].map { |d| d.to_date.iso8601 }
+          json["data"].zip(dates).each do |shift, date|
+            shift["type"] = shift_type
+            shift["start_date"] = shift["end_date"] = date
+          end
+        end
+      end
+
+      before do
+        allow(pinwheel_service).to receive(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch_for_gig.days.ago, to_start_date: today).and_return(gig_window_shifts_json)
+        allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch_for_gig.days.ago, to_pay_date: today).and_return(paystubs_json)
+      end
+
+      context "and its shifts are gig work" do
+        it "stays gig, over the gig lookback" do
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+          expect(report.from_date).to eq(days_ago_to_fetch_for_gig.days.ago)
+          expect(report.gigs.size).to eq(3)
+        end
+      end
+
+      context "but most of its shifts are ordinary shifts (e.g. the platform's own staff)" do
+        let(:shift_type) { "shift" }
+
+        it "treats the account as W2, over the W2 lookback" do
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:w2)
+          expect(report.from_date).to eq(days_ago_to_fetch.days.ago)
+          expect(pinwheel_service).to have_received(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch.days.ago, to_pay_date: today).once
+        end
+
+        it "keeps only the shifts inside the W2 lookback, with no extra requests" do
+          report.fetch
+
+          expect(report.gigs.map(&:start_date)).to eq([ 10.days.ago.to_date.iso8601, 60.days.ago.to_date.iso8601 ])
+          expect(pinwheel_service).to have_received(:fetch_shifts_api).once
+        end
+      end
+
+      context "for TaskRabbit" do
+        let(:employer_name) { "TaskRabbit" }
+        let(:shift_type) { "other" }
+
+        it "is gig when its shifts are not mostly ordinary shifts" do
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+        end
+
+        context "when most of its shifts are ordinary shifts" do
+          let(:shift_type) { "shift" }
+
+          it "is W2, like any listed platform" do
+            report.fetch
+
+            expect(report.employments.first.employment_type).to eq(:w2)
+          end
+        end
+      end
+
+      context "with no shifts" do
+        let(:gig_window_shifts_json) { { "meta" => { "count" => 0, "next_cursor" => nil }, "data" => [] } }
+
+        it "stays gig" do
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+        end
+      end
+    end
+
     context "in an agency configured to fetch 182 days of gig data" do
       let(:days_ago_to_fetch_for_gig) { 182 }
 
@@ -353,6 +438,11 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
 
       context "for a gig employee" do
         let(:employments_json) { pinwheel_load_relative_json_file('request_employment_info_gig_worker_response.json') }
+        let(:shifts_json) do
+          pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+            json["data"].each { |shift| shift["type"] = "rideshare" }
+          end
+        end
 
         before do
           allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch_for_gig.days.ago, to_pay_date: today).and_return(paystubs_json)
@@ -514,6 +604,11 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
 
       context "for a gig worker (as with Argyle, gig hours are not logged)" do
         let(:employments_json) { pinwheel_load_relative_json_file('request_employment_info_gig_worker_response.json') }
+        let(:shifts_json) do
+          pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+            json["data"].each { |shift| shift["type"] = "rideshare" }
+          end
+        end
         let(:report) do
           described_class.new(
             payroll_accounts: [ payroll_account ],
