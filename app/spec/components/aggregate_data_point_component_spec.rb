@@ -193,12 +193,28 @@ RSpec.describe AggregateDataPointComponent, type: :component do
   end
 
   describe "#employer_phone" do
-    it "renders with valid phone number" do
+    it "renders an E.164 US number (as Pinwheel sends it) without the country code" do
       expect(
         render_inline(described_class.new(:employer_phone, "+19876543211"))
-      ).to have_text(
-        "+1987-654-3211"
-      )
+      ).to have_text("987-654-3211", exact: false).and have_no_text("+1")
+    end
+
+    it "renders a bare ten-digit number the same way" do
+      expect(
+        render_inline(described_class.new(:employer_phone, "9876543211"))
+      ).to have_text("987-654-3211")
+    end
+
+    it "renders a number it cannot read as a US number as received" do
+      expect(
+        render_inline(described_class.new(:employer_phone, "+442071838750"))
+      ).to have_text("+442071838750")
+    end
+
+    it "renders N/A for a blank phone number" do
+      expect(
+        render_inline(described_class.new(:employer_phone, ""))
+      ).to have_text("N/A")
     end
 
     it "renders N/A for nil phone number" do

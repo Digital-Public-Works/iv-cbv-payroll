@@ -8,6 +8,7 @@ class PartnerConfig < ApplicationRecord
   validates :partner_id, uniqueness: true
   validates :argyle_enabled, inclusion: { in: [ true, false ] }
   validates :pinwheel_enabled, inclusion: { in: [ true, false ] }
+  validates :argyle_environment, inclusion: { in: Aggregators::Sdk::ArgyleService::ENVIRONMENTS.keys.map(&:to_s) }, allow_nil: true
   validates :pinwheel_environment, inclusion: { in: Aggregators::Sdk::PinwheelService::ENVIRONMENTS.keys.map(&:to_s) }, allow_nil: true
   validates :percent_argyle, :percent_pinwheel, numericality: { only_integer: true, in: 0..100 }
   validate :at_least_one_provider_enabled

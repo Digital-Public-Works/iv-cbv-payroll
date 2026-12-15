@@ -18,7 +18,7 @@ RSpec.describe ClientAgencyConfig do
       partner_id: 'foo',
       name: 'Foo Agency Name',
       timezone: 'America/Los_Angeles',
-      argyle_environment: 'foo',
+      argyle_environment: 'sandbox',
       pay_income_days_w2: 90,
       pay_income_days_gig: 182,
       partner_identifier_name: 'first_name'

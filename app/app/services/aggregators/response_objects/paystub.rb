@@ -22,6 +22,7 @@ module Aggregators::ResponseObjects
   Paystub = Struct.new(*PAYSTUB_FIELDS, keyword_init: true) do
     def self.from_pinwheel(response_body)
       new(
+        id: response_body["id"],
         account_id: response_body["account_id"],
         gross_pay_amount: response_body["gross_pay_amount"],
         net_pay_amount: response_body["net_pay_amount"],

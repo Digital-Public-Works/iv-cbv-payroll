@@ -292,10 +292,10 @@ RSpec.describe CbvFlowToJson do
       end
 
       describe "gig monthly summary mileage rate" do
-        let(:gig) { instance_double(Aggregators::ResponseObjects::Gig) }
+        let(:gig) { Aggregators::ResponseObjects::Gig.new(mileage: 10.0) }
 
         def mileage_expense(month_string, gigs)
-          summaries = { month_string => { total_gig_hours: 1, accrued_gross_earnings: 100, total_mileage: 10.0, gigs: gigs } }
+          summaries = { month_string => { total_gig_hours: 1, accrued_gross_earnings: 100, total_mileage: gigs.sum { |g| g.mileage || 0 }, gigs: gigs } }
           subject.send(:build_gig_monthly_summaries, summaries).first[:mileage_expenses].first
         end
 
@@ -309,6 +309,26 @@ RSpec.describe CbvFlowToJson do
 
         it "sends a null rate for a month with no gigs" do
           expect(mileage_expense("2025-03", [])[:rate]).to be_nil
+        end
+
+        it "sends null miles for a month with no gigs" do
+          expect(mileage_expense("2025-03", [])[:miles]).to be_nil
+        end
+
+        it "sends null miles, not zero, when no gig reports a distance (as with Pinwheel shifts)" do
+          no_distance = Aggregators::ResponseObjects::Gig.new(mileage: nil)
+
+          expect(mileage_expense("2025-03", [ no_distance, no_distance ])[:miles]).to be_nil
+        end
+
+        it "sends the total when only some gigs report a distance" do
+          no_distance = Aggregators::ResponseObjects::Gig.new(mileage: nil)
+
+          expect(mileage_expense("2025-03", [ gig, no_distance ])[:miles]).to eq(10.0)
+        end
+
+        it "sends zero miles when a gig reports a distance of zero" do
+          expect(mileage_expense("2025-03", [ Aggregators::ResponseObjects::Gig.new(mileage: 0.0) ])[:miles]).to eq(0.0)
         end
       end
     end
@@ -393,6 +413,40 @@ RSpec.describe CbvFlowToJson do
         it "calls the fetcher exactly once per W2 employment record" do
           w2_record_count = payload[:employment_records].count { |r| r[:employment_type] == "W2" }
           expect(stub_fetcher).to have_received(:fetch).exactly(w2_record_count).times
+        end
+      end
+
+      context "when the partner flag is on and the flow mixes Pinwheel and Argyle accounts" do
+        let(:pinwheel_report) do
+          report = build(:pinwheel_report, :with_pinwheel_account)
+          report.identities.first.ssn = masked_ssn
+          report
+        end
+        let(:aggregator_report) do
+          Aggregators::AggregatorReports::CompositeReport.new(
+            [ pinwheel_report, argyle_report ],
+            days_to_fetch_for_w2: 90,
+            days_to_fetch_for_gig: 90
+          )
+        end
+
+        before do
+          allow(mock_client_agency).to receive(:include_full_ssn).and_return(true)
+          allow(stub_fetcher).to receive(:fetch).and_return(full_ssn)
+        end
+
+        it "fetches the full SSN only for the Argyle account" do
+          payload
+
+          expect(stub_fetcher).to have_received(:fetch).with(hash_including(account_id: "argyle_report1")).at_least(:once)
+          expect(stub_fetcher).not_to have_received(:fetch).with(hash_including(account_id: "account1"))
+        end
+
+        it "keeps the last-four SSN for the Pinwheel account" do
+          ssns = payload[:employment_records].to_h { |r| [ r[:employer_information][:employer_name], r[:employee_information][:ssn] ] }
+
+          expect(ssns["ACME Corp."]).to eq(masked_ssn)
+          expect(ssns.except("ACME Corp.").values).to all(eq(full_ssn))
         end
       end
 
