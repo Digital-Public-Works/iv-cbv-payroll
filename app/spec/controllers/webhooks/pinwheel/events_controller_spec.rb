@@ -273,4 +273,45 @@ RSpec.describe Webhooks::Pinwheel::EventsController do
   #     end
   #   end
   # end
+  let(:cbv_flow) { create(:cbv_flow, :invited, client_agency_id: "sandbox") }
+  let(:account_id) { "00000000-0000-0000-0000-000000000000" }
+
+  context "for an 'paystubs.fully_synced' event" do
+    let(:event_name) { "paystubs.fully_synced" }
+    let(:payload) do
+      {
+        "account_id" => account_id,
+        "end_user_id" => cbv_flow.end_user_id,
+        "outcome" => "success"
+      }
+    end
+    let(:request_headers) do
+      {
+        "X-Pinwheel-Signature" => "v2=test-signature",
+        "X-Timestamp" => "test-timestamp"
+      }
+    end
+
+    before do
+      create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: account_id)
+      request.headers.merge!(request_headers)
+      allow_any_instance_of(Aggregators::Sdk::PinwheelService).to receive(:generate_signature_digest)
+        .and_return("v2=test-signature")
+      pinwheel_stub_request_platform_response
+      pinwheel_stub_request_identity_response
+      pinwheel_stub_request_income_metadata_response
+      pinwheel_stub_request_end_user_multiple_paystubs_response
+      pinwheel_stub_request_employment_info_response
+      pinwheel_stub_request_end_user_account_response
+      pinwheel_stub_request_shifts_response
+    end
+
+    it "initializes PinwheelReport with log_paystub_hours: true" do
+      expect(Aggregators::AggregatorReports::PinwheelReport).to receive(:new).with(
+        hash_including(log_paystub_hours: true)
+      ).and_call_original
+
+      post :create, params: { "event" => event_name, "payload" => payload }
+    end
+  end
 end

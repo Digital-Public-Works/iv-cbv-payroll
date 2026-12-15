@@ -122,6 +122,7 @@ module TrackEvent
   EmailSent = "EmailSent"
   IncomeSummaryMatchedAgencyNames = "IncomeSummaryMatchedAgencyNames"
   InvitationLimitReached = "InvitationLimitReached"
+  PinwheelPaystubHours = "PinwheelPaystubHours"
   PinwheelDataUnexpectedHours = "PinwheelDataUnexpectedHours"
   QueueJobFailed = "QueueJobFailed"
   ReportDelivery = "ReportDelivery"

@@ -484,21 +484,85 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
     #   end
     # end
     #
-    # context 'when API\'s returns empty responses' do
-    #   before do
-    #     allow(pinwheel_service).to receive(:fetch_identity_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_income_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_employment_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #   end
-    #
-    #   it 'sets all instance variables to empty arrays' do
-    #     report.fetch
-    #     expect(report.identities).to eq([])
-    #     expect(report.incomes).to eq([])
-    #     expect(report.employments).to eq([])
-    #     expect(report.paystubs).to eq([])
-    #   end
-    # end
+    context 'log_paystub_hours' do
+      let(:applicant) { create(:cbv_applicant) }
+      let(:cbv_flow) { create(:cbv_flow, cbv_applicant: applicant) }
+      let!(:payroll_account) do
+        create(:payroll_account, :pinwheel_fully_synced, aggregator_account_id: account, cbv_flow: cbv_flow)
+      end
+
+      let(:report) do
+        described_class.new(
+          payroll_accounts: [ payroll_account ],
+          pinwheel_service: pinwheel_service,
+          log_paystub_hours: true,
+          days_to_fetch_for_w2: 90
+        )
+      end
+
+      it 'passes log_hours_to_mixpanel: true to Paystub.from_pinwheel' do
+        allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_call_original
+
+        report.fetch
+
+        expect(Aggregators::ResponseObjects::Paystub).to have_received(:from_pinwheel).with(
+          anything,
+          log_hours_to_mixpanel: true,
+          cbv_applicant_id: applicant.id
+        )
+      end
+
+      context "for a gig worker (as with Argyle, gig hours are not logged)" do
+        let(:employments_json) { pinwheel_load_relative_json_file('request_employment_info_gig_worker_response.json') }
+        let(:report) do
+          described_class.new(
+            payroll_accounts: [ payroll_account ],
+            pinwheel_service: pinwheel_service,
+            log_paystub_hours: true,
+            days_to_fetch_for_w2: days_ago_to_fetch,
+            days_to_fetch_for_gig: days_ago_to_fetch_for_gig
+          )
+        end
+
+        it 'passes log_hours_to_mixpanel: false to Paystub.from_pinwheel' do
+          allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_call_original
+
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+          expect(Aggregators::ResponseObjects::Paystub).to have_received(:from_pinwheel)
+            .with(anything, log_hours_to_mixpanel: false, cbv_applicant_id: nil).at_least(:once)
+          expect(Aggregators::ResponseObjects::Paystub).not_to have_received(:from_pinwheel)
+            .with(anything, hash_including(log_hours_to_mixpanel: true))
+        end
+      end
+
+      context "for an account reclassified as gig from its shifts" do
+        let(:report) do
+          described_class.new(
+            payroll_accounts: [ payroll_account ],
+            pinwheel_service: pinwheel_service,
+            log_paystub_hours: true,
+            days_to_fetch_for_w2: days_ago_to_fetch,
+            days_to_fetch_for_gig: days_ago_to_fetch_for_gig
+          )
+        end
+        let(:shifts_json) do
+          pinwheel_load_relative_json_file('request_end_user_shifts_response.json').tap do |json|
+            json["data"].each { |shift| shift["type"] = "delivery" }
+          end
+        end
+
+        it 'does not log hours' do
+          allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_call_original
+
+          report.fetch
+
+          expect(report.employments.first.employment_type).to eq(:gig)
+          expect(Aggregators::ResponseObjects::Paystub).not_to have_received(:from_pinwheel)
+            .with(anything, hash_including(log_hours_to_mixpanel: true))
+        end
+      end
+    end
   end
 end
