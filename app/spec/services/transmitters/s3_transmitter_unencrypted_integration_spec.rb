@@ -107,7 +107,7 @@ RSpec.describe Transmitters::S3Transmitter, :integration do
     end
 
     before do
-      allow(mock_client_agency).to receive_messages(include_paystubs: true, argyle_environment: "mock", pinwheel_environment: "mock")
+      allow(mock_client_agency).to receive_messages(include_paystubs: true, argyle_environment: "sandbox", pinwheel_environment: "sandbox")
       allow_any_instance_of(Aggregators::PaystubsPdfService).to receive(:generate)
         .and_return(Aggregators::PaystubsPdfService::Result.new(
           content: paystubs_pdf_bytes,
