@@ -235,6 +235,33 @@ RSpec.describe Aggregators::Sdk::PinwheelService, type: :service do
     end
   end
 
+  describe "#fetch_payroll_document_file" do
+    let(:file_url) { "https://s3.amazonaws.com/bucket/paystub.pdf" }
+    let(:content_type) { "application/pdf" }
+    let(:body) { "PDF_CONTENT" }
+
+    it "fetches the file using a clean Faraday connection" do
+      stub_request(:get, file_url)
+        .to_return(status: 200, body: body, headers: { "Content-Type" => content_type })
+
+      fetched_body, fetched_content_type = service.fetch_payroll_document_file(file_url: file_url)
+
+      expect(fetched_body).to eq(body)
+      expect(fetched_content_type).to eq(content_type)
+    end
+
+    it "raises ArgumentError for non-https URLs" do
+      expect {
+        service.fetch_payroll_document_file(file_url: "http://example.com/paystub.pdf")
+      }.to raise_error(ArgumentError, /refusing to fetch storage URL/)
+    end
+
+    it "raises ArgumentError for internal addresses" do
+      expect {
+        service.fetch_payroll_document_file(file_url: "https://127.0.0.1/paystub.pdf")
+      }.to raise_error(ArgumentError, /refusing to fetch internal address/)
+    end
+  end
 
   describe "#fetch_account" do
     let(:account_id) { SecureRandom.uuid }

@@ -99,6 +99,33 @@ module Aggregators::Sdk
       @http.get(build_url("#{ACCOUNTS_ENDPOINT}/#{account_id}/income")).body
     end
 
+    def fetch_payroll_document_file(file_url:)
+      uri = URI.parse(file_url)
+      # Pinwheel document URLs are typically S3 signed URLs.
+      # We should still be careful about where we send requests.
+      unless uri.scheme == "https" && uri.host.present?
+        raise ArgumentError, "PinwheelService: refusing to fetch storage URL #{uri.scheme.inspect}"
+      end
+
+      # Check if it's an internal address
+      literal = begin
+        IPAddr.new(uri.host)
+      rescue IPAddr::InvalidAddressError
+        nil
+      end
+
+      if literal && (literal.loopback? || literal.link_local? || literal.private?)
+        raise ArgumentError, "PinwheelService: refusing to fetch internal address #{uri.host.inspect}"
+      end
+
+      # Use a clean Faraday connection without Pinwheel headers
+      conn = Faraday.new do |c|
+        c.response :raise_error
+      end
+      resp = conn.get(file_url)
+      [ resp.body, resp.headers["content-type"] ]
+    end
+
     def fetch_platform(platform_id)
       @http.get(build_url("#{PLATFORMS_ENDPOINT}/#{platform_id}")).body
     end

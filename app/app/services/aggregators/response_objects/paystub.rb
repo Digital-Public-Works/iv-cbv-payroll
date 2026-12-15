@@ -40,7 +40,8 @@ module Aggregators::ResponseObjects
             amount: deduction["amount"],
           )
         end,
-        employment_id: nil # Not provided
+        employment_id: nil, # Not provided
+        payroll_document_id: response_body.dig("document", "id")
       )
     end
 
