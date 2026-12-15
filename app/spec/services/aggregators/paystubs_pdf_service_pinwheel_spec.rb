@@ -1,10 +1,6 @@
 require "rails_helper"
 
 RSpec.describe Aggregators::PaystubsPdfService do
-  let(:cbv_flow) { create(:cbv_flow, :invited) }
-  let(:argyle_service) { instance_double(Aggregators::Sdk::ArgyleService) }
-  let(:pinwheel_service) { instance_double(Aggregators::Sdk::PinwheelService) }
-
   subject do
     described_class.new(
       cbv_flow: cbv_flow,
@@ -13,9 +9,14 @@ RSpec.describe Aggregators::PaystubsPdfService do
     )
   end
 
+  let(:cbv_flow) { create(:cbv_flow, :invited) }
+  let(:argyle_service) { instance_double(Aggregators::Sdk::ArgyleService) }
+  let(:pinwheel_service) { instance_double(Aggregators::Sdk::PinwheelService) }
   let(:sample_pdf_bytes) { "%PDF-1.4 test content" }
   let(:argyle_account_id) { "argyle-123" }
   let(:pinwheel_account_id) { "pinwheel-456" }
+
+
 
   before do
     create(:payroll_account, :argyle_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: argyle_account_id)
@@ -61,7 +62,7 @@ RSpec.describe Aggregators::PaystubsPdfService do
     it "handles missing services gracefully" do
       service = described_class.new(cbv_flow: cbv_flow, argyle_service: argyle_service)
       allow(argyle_service).to receive(:fetch_payroll_documents_api).and_return({ "results" => [] })
-      
+
       expect { service.send(:collect_document_refs) }.not_to raise_error
     end
   end
@@ -69,16 +70,16 @@ RSpec.describe Aggregators::PaystubsPdfService do
   describe "#fetch_single" do
     it "uses PinwheelService for Pinwheel documents" do
       ref = { provider: :pinwheel, file_url: "http://pinwheel/1" }
-      expect(pinwheel_service).to receive(:fetch_payroll_document_file).with(file_url: "http://pinwheel/1").and_return([sample_pdf_bytes, "application/pdf"])
-      
+      allow(pinwheel_service).to receive(:fetch_payroll_document_file).with(file_url: "http://pinwheel/1").and_return([ sample_pdf_bytes, "application/pdf" ])
+
       result = subject.send(:fetch_single, ref)
       expect(result[:bytes]).to eq(sample_pdf_bytes)
     end
 
     it "uses ArgyleService for Argyle documents" do
       ref = { provider: :argyle, file_url: "http://argyle/1" }
-      expect(argyle_service).to receive(:fetch_payroll_document_file).with(file_url: "http://argyle/1").and_return([sample_pdf_bytes, "application/pdf"])
-      
+      allow(argyle_service).to receive(:fetch_payroll_document_file).with(file_url: "http://argyle/1").and_return([ sample_pdf_bytes, "application/pdf" ])
+
       result = subject.send(:fetch_single, ref)
       expect(result[:bytes]).to eq(sample_pdf_bytes)
     end
