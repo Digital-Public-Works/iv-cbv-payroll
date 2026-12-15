@@ -82,7 +82,7 @@
   ],
   "meta": {
     "count": 1,
-    "next_cursor": "eyJlbXBsb3llciI6ICJVbml0ZWQgUGFyY2VsIFNlcnZpY2UifQ==",
+    "next_cursor": null,
     "refreshed_at": "2021-01-10T19:54:45.745660+00:00"
   }
 }

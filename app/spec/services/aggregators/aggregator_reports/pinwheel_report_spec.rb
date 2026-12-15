@@ -38,7 +38,7 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
     allow(pinwheel_service).to receive(:fetch_income_api).with(account_id: account).and_return(incomes_json)
     allow(pinwheel_service).to receive(:fetch_employment_api).with(account_id: account).and_return(employments_json)
     allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch.days.ago, to_pay_date: today).and_return(paystubs_json)
-    allow(pinwheel_service).to receive(:fetch_shifts_api).with(account_id: account).and_return(shifts_json)
+    allow(pinwheel_service).to receive(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch.days.ago, to_start_date: today).and_return(shifts_json)
     allow(pinwheel_service).to receive(:fetch_account).with(account_id: account).and_return(account_json)
     allow(pinwheel_service).to receive(:fetch_platform).with(platform_id).and_return(platform_json)
   end
@@ -223,7 +223,7 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
       expect(pinwheel_service).to have_received(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch.days.ago, to_pay_date: today).exactly(1).times
       expect(pinwheel_service).to have_received(:fetch_employment_api).with(account_id: account).exactly(1).times
       expect(pinwheel_service).to have_received(:fetch_income_api).with(account_id: account).exactly(1).times
-      expect(pinwheel_service).to have_received(:fetch_shifts_api).with(account_id: account).exactly(1).times
+      expect(pinwheel_service).to have_received(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch.days.ago, to_start_date: today).exactly(1).times
       expect(pinwheel_service).to have_received(:fetch_platform).with(platform_id).exactly(1).times
     end
 
@@ -289,6 +289,7 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
 
         before do
           allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account, from_pay_date: days_ago_to_fetch_for_gig.days.ago, to_pay_date: today).and_return(paystubs_json)
+          allow(pinwheel_service).to receive(:fetch_shifts_api).with(account_id: account, from_start_date: days_ago_to_fetch_for_gig.days.ago, to_start_date: today).and_return(shifts_json)
         end
 
         it "fetches 182 days of data" do
@@ -297,6 +298,11 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
             account_id: account,
             from_pay_date: days_ago_to_fetch_for_gig.days.ago,
             to_pay_date: today
+          ).exactly(1).times
+          expect(pinwheel_service).to have_received(:fetch_shifts_api).with(
+            account_id: account,
+            from_start_date: days_ago_to_fetch_for_gig.days.ago,
+            to_start_date: today
           ).exactly(1).times
 
           expect(report.from_date).to eq(days_ago_to_fetch_for_gig.days.ago)

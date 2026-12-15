@@ -114,7 +114,11 @@ module Aggregators::AggregatorReports
     end
 
     def fetch_gigs(account_id:)
-      gigs_json = @pinwheel_service.fetch_shifts_api(account_id: account_id)
+      gigs_json = @pinwheel_service.fetch_shifts_api(
+        account_id: account_id,
+        from_start_date: from_date,
+        to_start_date: to_date
+      )
       gigs_json["data"].map { |gig_json| Aggregators::ResponseObjects::Gig.from_pinwheel(gig_json) }
     end
 
