@@ -90,7 +90,9 @@ module Aggregators::AggregatorReports
       end
       @gigs.append(*gigs)
 
-      paystubs = fetch_paystubs(account_id: account_id, payroll_account: account)
+      # don't log gig paystub hours, no value
+      log_hours = @log_paystub_hours && employment&.employment_type != :gig
+      paystubs = fetch_paystubs(account_id: account_id, payroll_account: account, log_hours: log_hours)
       @paystubs.append(*paystubs)
       check_paystub_volume(paystubs.size, account)
     end
@@ -127,7 +129,7 @@ module Aggregators::AggregatorReports
       end
     end
 
-    def fetch_paystubs(account_id:, payroll_account: nil)
+    def fetch_paystubs(account_id:, payroll_account: nil, log_hours: false)
       json = @pinwheel_service.fetch_paystubs_api(
         account_id: account_id,
         from_pay_date: from_date,
@@ -135,9 +137,9 @@ module Aggregators::AggregatorReports
       )
       check_hours(json)
       # Only look up the applicant when the hours events will actually be sent.
-      cbv_applicant_id = payroll_account&.cbv_flow&.cbv_applicant_id if @log_paystub_hours
+      cbv_applicant_id = payroll_account&.cbv_flow&.cbv_applicant_id if log_hours
       json["data"].map do |paystub_json|
-        Paystub.from_pinwheel(paystub_json, log_hours_to_mixpanel: @log_paystub_hours, cbv_applicant_id: cbv_applicant_id)
+        Paystub.from_pinwheel(paystub_json, log_hours_to_mixpanel: log_hours, cbv_applicant_id: cbv_applicant_id)
       end
     end
 

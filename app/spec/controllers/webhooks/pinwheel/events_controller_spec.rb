@@ -285,7 +285,6 @@ RSpec.describe Webhooks::Pinwheel::EventsController do
         "outcome" => "success"
       }
     end
-    let!(:payroll_account) { create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: account_id) }
     let(:request_headers) do
       {
         "X-Pinwheel-Signature" => "v2=test-signature",
@@ -294,6 +293,7 @@ RSpec.describe Webhooks::Pinwheel::EventsController do
     end
 
     before do
+      create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: account_id)
       request.headers.merge!(request_headers)
       allow_any_instance_of(Aggregators::Sdk::PinwheelService).to receive(:generate_signature_digest)
         .and_return("v2=test-signature")
