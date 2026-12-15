@@ -243,21 +243,33 @@ RSpec.describe Aggregators::AggregatorReports::PinwheelReport, type: :service do
     #   end
     # end
     #
-    # context 'when API\'s returns empty responses' do
-    #   before do
-    #     allow(pinwheel_service).to receive(:fetch_identity_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_income_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_employment_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #     allow(pinwheel_service).to receive(:fetch_paystubs_api).with(account_id: account).and_return(empty_pinwheel_result)
-    #   end
-    #
-    #   it 'sets all instance variables to empty arrays' do
-    #     report.fetch
-    #     expect(report.identities).to eq([])
-    #     expect(report.incomes).to eq([])
-    #     expect(report.employments).to eq([])
-    #     expect(report.paystubs).to eq([])
-    #   end
-    # end
+    context 'log_paystub_hours' do
+      let(:applicant) { create(:cbv_applicant) }
+      let(:cbv_flow) { create(:cbv_flow, cbv_applicant: applicant) }
+      let!(:payroll_account) do
+        create(:payroll_account, :pinwheel_fully_synced, aggregator_account_id: account, cbv_flow: cbv_flow)
+      end
+
+      let(:report) do
+        described_class.new(
+          payroll_accounts: [ payroll_account ],
+          pinwheel_service: pinwheel_service,
+          log_paystub_hours: true,
+          days_to_fetch_for_w2: 90
+        )
+      end
+
+      it 'passes log_hours_to_mixpanel: true to Paystub.from_pinwheel' do
+        allow(Aggregators::ResponseObjects::Paystub).to receive(:from_pinwheel).and_call_original
+
+        report.fetch
+
+        expect(Aggregators::ResponseObjects::Paystub).to have_received(:from_pinwheel).with(
+          anything,
+          log_hours_to_mixpanel: true,
+          cbv_applicant_id: applicant.id
+        )
+      end
+    end
   end
 end

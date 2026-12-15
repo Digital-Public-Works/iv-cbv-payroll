@@ -1,14 +1,16 @@
 module Aggregators::AggregatorReports
   class PinwheelReport < AggregatorReport
+    include Aggregators::ResponseObjects
     include ActiveModel::Validations
 
     attr_accessor :pinwheel_service
 
     validates_with Aggregators::Validators::UsefulReportValidator, on: :useful_report
 
-    def initialize(pinwheel_service: nil, **params)
+    def initialize(pinwheel_service: nil, log_paystub_hours: false, **params)
       super(**params)
       @pinwheel_service = pinwheel_service
+      @log_paystub_hours = log_paystub_hours
     end
 
     private
@@ -21,7 +23,13 @@ module Aggregators::AggregatorReports
         @incomes.append(fetch_income(account_id: account.aggregator_account_id))
       end
 
-      @paystubs.append(*fetch_paystubs(account_id: account.aggregator_account_id))
+      paystubs_json = @pinwheel_service.fetch_paystubs_api(
+        account_id: account.aggregator_account_id,
+        from_pay_date: from_date,
+        to_pay_date: to_date
+      )
+
+      @paystubs.append(*transform_paystubs(paystubs_json, payroll_account: account))
       @gigs.append(*fetch_gigs(account_id: account.aggregator_account_id))
     end
 
@@ -42,13 +50,12 @@ module Aggregators::AggregatorReports
       end
     end
 
-    def fetch_paystubs(account_id:)
-      json = @pinwheel_service.fetch_paystubs_api(
-        account_id: account_id,
-        from_pay_date: from_date,
-        to_pay_date: to_date
-      )
-      json["data"].map { |paystub_json| Aggregators::ResponseObjects::Paystub.from_pinwheel(paystub_json) }
+    def transform_paystubs(paystubs_json, payroll_account: nil)
+      # Only look up the applicant when the hours events will actually be sent.
+      cbv_applicant_id = payroll_account&.cbv_flow&.cbv_applicant_id if @log_paystub_hours
+      paystubs_json["data"].map do |paystub_json|
+        Paystub.from_pinwheel(paystub_json, log_hours_to_mixpanel: @log_paystub_hours, cbv_applicant_id: cbv_applicant_id)
+      end
     end
 
     def fetch_gigs(account_id:)

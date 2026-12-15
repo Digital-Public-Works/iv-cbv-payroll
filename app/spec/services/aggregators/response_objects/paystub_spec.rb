@@ -41,6 +41,40 @@ RSpec.describe Aggregators::ResponseObjects::Paystub, type: :model do
       expect(paystub.earnings.first.name).to eq("Regular")
       expect(paystub.earnings.first.rate).to eq(4759)
     end
+
+    it 'logs paystub to MixPanel when parsing' do
+      tracker_instance = instance_double(GenericEventTracker)
+      allow(GenericEventTracker).to receive(:new).and_return(tracker_instance)
+
+      expect(tracker_instance)
+        .to receive(:track)
+        .with("PinwheelPaystubHours", nil, include(
+          time: anything,
+          gross_pay_sum: 80.0,
+          cbv_applicant_id: 123
+        )).once
+
+      paystub = described_class.from_pinwheel(pinwheel_response, log_hours_to_mixpanel: true, cbv_applicant_id: 123)
+    end
+
+    it 'does not log paystub hours unless asked to' do
+      allow(GenericEventTracker).to receive(:new)
+
+      described_class.from_pinwheel(pinwheel_response)
+
+      expect(GenericEventTracker).not_to have_received(:new)
+    end
+
+    it 'sends an error to New Relic when it cannot send to MixPanel' do
+      tracker_instance = instance_double(GenericEventTracker)
+      allow(GenericEventTracker).to receive(:new).and_raise(RuntimeError, "Test error")
+      allow(NewRelic::Agent).to receive(:notice_error)
+
+      paystub = described_class.from_pinwheel(pinwheel_response, log_hours_to_mixpanel: true)
+
+      expect(NewRelic::Agent).to have_received(:notice_error)
+                                   .with(kind_of(RuntimeError))
+    end
   end
 
   describe '.from_argyle' do

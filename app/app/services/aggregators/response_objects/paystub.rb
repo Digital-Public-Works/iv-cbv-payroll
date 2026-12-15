@@ -20,7 +20,16 @@ module Aggregators::ResponseObjects
   ]
 
   Paystub = Struct.new(*PAYSTUB_FIELDS, keyword_init: true) do
-    def self.from_pinwheel(response_body)
+    def self.from_pinwheel(response_body, log_hours_to_mixpanel: false, cbv_applicant_id: nil)
+      if log_hours_to_mixpanel
+        begin
+          self.log_pinwheel_paystub_to_mixpanel(response_body, cbv_applicant_id: cbv_applicant_id)
+        rescue => ex
+          NewRelic::Agent.notice_error(ex)
+          Rails.logger.error "Error logging pinwheel paystub to MixPanel: #{ex}"
+        end
+      end
+
       new(
         account_id: response_body["account_id"],
         gross_pay_amount: response_body["gross_pay_amount"],
@@ -47,7 +56,7 @@ module Aggregators::ResponseObjects
     def self.from_argyle(response_body, log_hours_to_mixpanel: false, cbv_applicant_id: nil)
       if log_hours_to_mixpanel
         begin
-          self.log_paystub_to_mixpanel(response_body, cbv_applicant_id: cbv_applicant_id)
+          self.log_argyle_paystub_to_mixpanel(response_body, cbv_applicant_id: cbv_applicant_id)
         rescue => ex
           NewRelic::Agent.notice_error(ex)
           Rails.logger.error "Error logging paystub to MixPanel: #{ex}"
@@ -81,9 +90,19 @@ module Aggregators::ResponseObjects
       )
     end
 
+    def self.log_pinwheel_paystub_to_mixpanel(response_body, cbv_applicant_id: nil)
+      gross_pay_total = response_body["earnings"]&.map { |item| item["hours"] || 0 }&.map(&:to_f)&.sum
+
+      GenericEventTracker.new.track(TrackEvent::PinwheelPaystubHours, nil, {
+        time: Time.now.to_i,
+        cbv_applicant_id: cbv_applicant_id,
+        gross_pay_sum: gross_pay_total,
+      })
+    end
+
     # TODO: Tech Debt - this will need to be moved after PF-586 (https://app.asana.com/1/1210277703905441/project/1210563646012085/task/1213127420002904?focus=true)
     # is complete and we are operating on an internal model instead of regenerating the synthetic hours as part of the view
-    def self.log_paystub_to_mixpanel(response_body, cbv_applicant_id: nil)
+    def self.log_argyle_paystub_to_mixpanel(response_body, cbv_applicant_id: nil)
       gross_pay_total = response_body["gross_pay_list"]&.map { |item| item["hours"] || 0 }&.map(&:to_f)&.sum
       synthetic_total_hours = Aggregators::FormatMethods::Argyle.synthetic_hours(response_body["gross_pay_list"])
 
