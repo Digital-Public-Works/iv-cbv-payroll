@@ -19,6 +19,14 @@ export default class extends Controller {
     }
   }
 
+  // When menu is in collapsed state, the focus does not move properly to the help modal
+  closeMobileNavBeforeOpening = (event) => {
+    if (!event.target.closest?.('[data-open-modal][aria-controls="help-modal"]')) return
+    if (!document.body.classList.contains("usa-js-mobile-nav--active")) return
+
+    document.querySelector(".usa-nav__close")?.click()
+  }
+
   // The modal's content is swapped via Turbo Frame navigation (topic links,
   // Go Back) rather than closing/reopening the modal, which leaves USWDS's
   // focus trap pointing at stale, detached elements. Rebuild it after every
@@ -50,6 +58,7 @@ export default class extends Controller {
 
   connect() {
     document.addEventListener("click", this.handleClick)
+    document.addEventListener("click", this.closeMobileNavBeforeOpening, { capture: true })
     this.contentTarget.addEventListener("turbo:frame-load", this.handleFrameLoad)
     this.modalVisibilityObserver = new MutationObserver(this.handleModalVisibilityChange)
     this.modalVisibilityObserver.observe(document.body, {
@@ -61,6 +70,7 @@ export default class extends Controller {
 
   disconnect() {
     document.removeEventListener("click", this.handleClick)
+    document.removeEventListener("click", this.closeMobileNavBeforeOpening, { capture: true })
     this.contentTarget.removeEventListener("turbo:frame-load", this.handleFrameLoad)
     this.modalVisibilityObserver.disconnect()
   }
