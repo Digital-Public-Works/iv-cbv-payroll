@@ -1,5 +1,6 @@
 class CsvToSftpReportDelivererJob < ApplicationJob
   def perform(partner_id, date_start, date_end)
+    tag_newrelic_partner(partner_id)
     agency = ClientAgencyConfig.instance[partner_id]
 
     unless agency.has_transmission_method?("sftp")
