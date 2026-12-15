@@ -46,6 +46,18 @@ RSpec.describe Aggregators::ResponseObjects::Employment do
       expect(employment.employer_id).to eq("00000000-0000-0000-0000-000000011111")
     end
 
+    it 'reports a furloughed employee as inactive, the status Argyle uses' do
+      employment = described_class.from_pinwheel(pinwheel_response.merge("status" => "furloughed"))
+
+      expect(employment.status).to eq("inactive")
+    end
+
+    it 'passes employed and terminated through' do
+      %w[employed terminated].each do |status|
+        expect(described_class.from_pinwheel(pinwheel_response.merge("status" => status)).status).to eq(status)
+      end
+    end
+
     it 'creates an Employment object with nil platform' do
       employment = described_class.from_pinwheel(pinwheel_response)
       expect(employment.account_id).to eq("12345")

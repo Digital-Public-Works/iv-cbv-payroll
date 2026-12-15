@@ -41,6 +41,19 @@ RSpec.describe Aggregators::PaystubsPdfService do
   end
 
 
+  describe "Pinwheel accounts" do
+    # Payroll documents come from Argyle; a Pinwheel account ID means nothing to Argyle's API.
+    it "only asks Argyle for documents on Argyle accounts" do
+      create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: "pinwheel-acct-1")
+      allow(argyle_service).to receive(:fetch_payroll_documents_api).and_return({ "results" => [] })
+
+      subject.generate rescue nil
+
+      expect(argyle_service).to have_received(:fetch_payroll_documents_api).with(hash_including(account: account_id)).once
+      expect(argyle_service).not_to have_received(:fetch_payroll_documents_api).with(hash_including(account: "pinwheel-acct-1"))
+    end
+  end
+
   describe "document window and alignment" do
     # Without a window Argyle returns every document it holds for the account,
     # which is how a 90-day report ended up with 150+ statements going back years.

@@ -43,6 +43,14 @@ RSpec.describe Aggregators::AggregatorReports::AggregatorReport, type: :service 
 
         report.find_account_report(account_id)
       end
+
+      it "does not flag Pinwheel paystubs for a missing employment ID (Pinwheel never sends one)" do
+        expect(report.paystubs.map(&:employment_id)).to all(be_nil)
+        expect(MixpanelEventTrackingJob).not_to receive(:perform_later)
+          .with("ApplicantPaystubHasNullEmploymentID", any_args)
+
+        report.find_account_report(account_id)
+      end
     end
 
     describe '#summarize_by_employer' do
@@ -199,6 +207,19 @@ RSpec.describe Aggregators::AggregatorReports::AggregatorReport, type: :service 
           }
         ]
       )
+    end
+
+    context "when the partner includes the full SSN" do
+      before do
+        agency = ClientAgencyConfig.instance[cbv_flow.client_agency_id]
+        allow(agency).to receive(:include_full_ssn).and_return(true)
+      end
+
+      it "keeps the last-four SSN from the Pinwheel identity without calling Argyle" do
+        expect(Aggregators::Argyle::FullSsnFetcher).not_to receive(:new)
+
+        expect(report.income_report[:employments].first[:applicant_ssn]).to eq("XXX-XX-1234")
+      end
     end
 
     it 'does not raise when summary[:identity] is null' do
