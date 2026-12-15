@@ -191,6 +191,35 @@ RSpec.describe "Help Features", :js, type: :feature do
         .to be(false)
     end
 
+    context "when the header has reflowed into the mobile Menu (high zoom / narrow viewport)" do
+      around do |example|
+        original_size = page.current_window.size
+        page.current_window.resize_to(400, 800)
+        example.run
+      ensure
+        page.current_window.resize_to(*original_size)
+      end
+
+      it "moves focus into the help modal and keeps the page hidden behind it" do
+        visit cbv_flow_employer_search_path
+
+        click_button I18n.t("shared.header.menu")
+        within(".usa-nav") { click_link I18n.t("shared.header.help") }
+
+        expect(page).to have_selector(".usa-modal__content", visible: true)
+        expect(page).not_to have_selector("body.usa-js-mobile-nav--active")
+        expect(page.evaluate_script("document.activeElement.closest('#help-modal') !== null")).to be(true)
+        expect(page.evaluate_script("document.getElementById('root').getAttribute('aria-hidden')")).to eq("true")
+
+        # Tabbing forward from the last item wraps back inside the modal.
+        page.execute_script(<<~JS)
+          document.querySelector('button[aria-label="Close this window"]').focus()
+        JS
+        page.send_keys(:tab)
+        expect(page.evaluate_script("document.activeElement.closest('#help-modal') !== null")).to be(true)
+      end
+    end
+
     it "closes help modal when clicking close button" do
       visit cbv_flow_employer_search_path
       click_link "Help"

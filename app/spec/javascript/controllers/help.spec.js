@@ -88,6 +88,74 @@ describe("help_controller", () => {
     })
   })
 
+  describe("opening from the collapsed mobile nav", () => {
+    const navHtml = (triggerControls = "help-modal") => `
+      <nav class="usa-nav">
+        <button class="usa-nav__close">Close</button>
+        <a href="#${triggerControls}" aria-controls="${triggerControls}" data-open-modal>Help</a>
+      </nav>
+      <div class="usa-modal-wrapper">
+        <div id="help-modal" data-controller="help" data-help-url="/help">
+          <div data-help-target="content"></div>
+        </div>
+      </div>
+    `
+
+    afterEach(() => {
+      document.body.classList.remove("usa-js-mobile-nav--active")
+    })
+
+    it("closes the mobile nav before the modal's opener runs", async () => {
+      application = await setupController(navHtml())
+      document.querySelector("[data-help-target='content']").appendChild(frame)
+      document.body.classList.add("usa-js-mobile-nav--active")
+
+      const events = []
+      // Mirrors USWDS's toggleNav(false): closing the nav drops the body class.
+      document.querySelector(".usa-nav__close").addEventListener("click", () => {
+        document.body.classList.remove("usa-js-mobile-nav--active")
+        events.push("nav-closed")
+      })
+      // Stands in for USWDS's toggleModal, which is bound directly on the trigger.
+      document.querySelector("[data-open-modal]").addEventListener("click", () => {
+        events.push("modal-opened")
+      })
+
+      document.querySelector("[data-open-modal]").click()
+
+      expect(events).toEqual(["nav-closed", "modal-opened"])
+    })
+
+    it("does nothing when the mobile nav isn't open", async () => {
+      application = await setupController(navHtml())
+      document.querySelector("[data-help-target='content']").appendChild(frame)
+
+      let navClosed = false
+      document.querySelector(".usa-nav__close").addEventListener("click", () => {
+        navClosed = true
+      })
+
+      document.querySelector("[data-open-modal]").click()
+
+      expect(navClosed).toBe(false)
+    })
+
+    it("ignores openers for other modals", async () => {
+      application = await setupController(navHtml("other-modal"))
+      document.querySelector("[data-help-target='content']").appendChild(frame)
+      document.body.classList.add("usa-js-mobile-nav--active")
+
+      let navClosed = false
+      document.querySelector(".usa-nav__close").addEventListener("click", () => {
+        navClosed = true
+      })
+
+      document.querySelector("[data-open-modal]").click()
+
+      expect(navClosed).toBe(false)
+    })
+  })
+
   describe("closing the modal", () => {
     it("resets the frame back to the topic list once the modal's wrapper loses is-visible", async () => {
       application = await setupController(`
