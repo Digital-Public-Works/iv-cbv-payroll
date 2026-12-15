@@ -175,6 +175,19 @@ RSpec.describe CbvFlowTransmissionJob, type: :job do
       .with("QueueJobFailed", hash_including(retryable: false))
   end
 
+  it "tags New Relic with the partner and which transmission it is delivering" do
+    allow(NewRelic::Agent).to receive(:add_custom_attributes)
+
+    described_class.new.perform(transmission.id)
+
+    expect(NewRelic::Agent).to have_received(:add_custom_attributes).with({
+      client_agency_id: cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      cbv_flow_transmission_id: transmission.id,
+      transmission_method: "shared_email"
+    })
+  end
+
   it "is a no-op if the transmission already succeeded" do
     transmission.update!(status: :succeeded, succeeded_at: 1.hour.ago)
 
