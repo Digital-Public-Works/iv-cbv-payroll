@@ -12,6 +12,7 @@ module Transmitters
         @_paystubs_output ||= Aggregators::PaystubsPdfService.new(
           cbv_flow: @cbv_flow,
           argyle_service: Aggregators::Sdk::ArgyleService.new(@current_agency.argyle_environment),
+          pinwheel_service: Aggregators::Sdk::PinwheelService.new(@current_agency.pinwheel_environment),
           current_agency: @current_agency,
           aggregator_report: @aggregator_report
         ).generate

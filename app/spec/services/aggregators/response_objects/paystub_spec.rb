@@ -41,6 +41,22 @@ RSpec.describe Aggregators::ResponseObjects::Paystub, type: :model do
       expect(paystub.earnings.first.name).to eq("Regular")
       expect(paystub.earnings.first.rate).to eq(4759)
     end
+
+    it 'populates payroll_document_id from the document object in Pinwheel response' do
+      response = pinwheel_response.merge(
+        "document" => {
+          "id" => "doc-123",
+          "download_url" => "https://example.com/paystub.pdf"
+        }
+      )
+      paystub = described_class.from_pinwheel(response)
+      expect(paystub.payroll_document_id).to eq("doc-123")
+    end
+
+    it 'leaves payroll_document_id nil when document is missing' do
+      paystub = described_class.from_pinwheel(pinwheel_response)
+      expect(paystub.payroll_document_id).to be_nil
+    end
   end
 
   describe '.from_argyle' do
