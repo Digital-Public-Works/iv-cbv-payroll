@@ -107,7 +107,7 @@ RSpec.describe Aggregators::FormatMethods::Pinwheel do
   end
 
   describe ".employment_type for gig platforms added from Pinwheel's employer search" do
-    [ "Spark (Driver)", "Uber Eats (Driver)" ].each do |name|
+    [ "Spark (Driver)", "Uber Eats (Driver)", "Senpex (Courier)", "TaskRabbit", "Waitr", "GOAT", "StockX" ].each do |name|
       it "treats #{name} as gig" do
         expect(described_class.employment_type(name)).to eq(:gig)
       end
@@ -130,6 +130,25 @@ RSpec.describe Aggregators::FormatMethods::Pinwheel do
 
     it "is false with no shifts" do
       expect(described_class.gig_shift_types?([])).to be(false)
+    end
+  end
+
+  describe ".w2_shift_types?" do
+    it "is true when most shifts are ordinary shifts" do
+      expect(described_class.w2_shift_types?(%w[shift shift rideshare])).to be(true)
+    end
+
+    it "is false when most shifts are gig work or other" do
+      expect(described_class.w2_shift_types?(%w[rideshare delivery shift])).to be(false)
+      expect(described_class.w2_shift_types?(%w[other other shift])).to be(false)
+    end
+
+    it "is false when ordinary shifts are exactly half" do
+      expect(described_class.w2_shift_types?(%w[shift other])).to be(false)
+    end
+
+    it "is false with no shifts" do
+      expect(described_class.w2_shift_types?([])).to be(false)
     end
   end
 end
