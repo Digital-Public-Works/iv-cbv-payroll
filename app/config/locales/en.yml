@@ -802,6 +802,7 @@ en:
       feedback: Share feedback
     header:
       aria_label: Main navigation
+      menu: Menu
       cbv_flow_title:
         sandbox: CBV Test Agency
       close: Close
