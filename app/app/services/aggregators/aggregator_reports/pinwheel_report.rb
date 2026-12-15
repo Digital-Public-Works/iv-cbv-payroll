@@ -1,6 +1,7 @@
 module Aggregators::AggregatorReports
   class PinwheelReport < AggregatorReport
     include ActiveModel::Validations
+    include ActiveModel::Validations::Callbacks
 
     attr_accessor :pinwheel_service
 
@@ -11,22 +12,104 @@ module Aggregators::AggregatorReports
       @pinwheel_service = pinwheel_service
     end
 
+    def fetch
+      return false unless is_ready_to_fetch?
+
+      discard_accounts_missing_in_aggregator
+      raise NoValidAccountsError, "All Pinwheel accounts have been removed or disconnected" if @payroll_accounts.empty?
+      super
+    end
+
     private
 
+    def discard_accounts_missing_in_aggregator
+      @payroll_accounts = @payroll_accounts.reject do |payroll_account|
+        missing = account_missing?(payroll_account)
+        if missing
+          Rails.logger.info(
+            "#{self.class.name}: discarding payroll_account #{payroll_account.id} " \
+            "(aggregator_account_id=#{payroll_account.aggregator_account_id}) — no longer present/connected"
+          )
+          payroll_account.discard!
+        end
+
+        missing
+      end
+    end
+
+    def prefetched_accounts
+      @prefetched_accounts ||= {}
+    end
+
+    PINWHEEL_ACCOUNT_STATUS_QUESTIONABLE_STATES = %w[customer_disabled unavailable user_action_required]
+
+    def account_missing?(payroll_account)
+      return false unless payroll_account.is_a?(PayrollAccount::Pinwheel)
+
+      account_json = @pinwheel_service.fetch_account(account_id: payroll_account.aggregator_account_id)
+      # Keep the response so fetch_report_data_for_account doesn't request it again.
+      prefetched_accounts[payroll_account.aggregator_account_id] = account_json
+      !account_json.dig("data", "connected") && account_json.dig("data", "monitoring_status").in?(PINWHEEL_ACCOUNT_STATUS_QUESTIONABLE_STATES)
+    rescue Faraday::ResourceNotFound
+      true
+    rescue => ex
+      Rails.logger.warn(
+        "PinwheelReport: pre-flight check failed for payroll_account #{payroll_account.id} " \
+          "(aggregator_account_id=#{payroll_account.aggregator_account_id}): #{ex.class} #{ex.message}"
+      )
+      false
+    end
+
+    def check_hours(paystubs_raw_json)
+      paystubs_raw_json["data"].each do |ps|
+        all_gross_hours_valid = ps["earnings"]&.all? { |gp| valid_hours_value?(gp["hours"]) }
+        if !all_gross_hours_valid
+          self.warnings.add(:hours, "Invalid value received for hours (paystub: #{ps['id']})")
+        end
+      end
+    end
+
     def fetch_report_data_for_account(account)
-      @identities.append(fetch_identity(account_id: account.aggregator_account_id))
-      @employments.append(fetch_employment(account_id: account.aggregator_account_id))
+      account_id = account.aggregator_account_id
+      @identities.append(fetch_identity(account_id: account_id))
+      employment = fetch_employment(account_id: account_id)
+      @employments.append(employment)
 
       if account.job_succeeded?("income")
-        @incomes.append(fetch_income(account_id: account.aggregator_account_id))
+        @incomes.append(fetch_income(account_id: account_id))
       end
 
-      @paystubs.append(*fetch_paystubs(account_id: account.aggregator_account_id))
-      @gigs.append(*fetch_gigs(account_id: account.aggregator_account_id))
+      # get shifts first to determine if it is gig work or not
+      shifts_from = from_date
+      gigs = fetch_gigs(account_id: account_id, from: shifts_from, to: to_date)
+      if classify_as_gig_from_shifts(employment, gigs) && from_date < shifts_from
+        # gig lookback reaches further back: add the shifts from the extra days
+        gigs += fetch_gigs(account_id: account_id, from: from_date, to: shifts_from - 1.day)
+      end
+      @gigs.append(*gigs)
+
+      paystubs = fetch_paystubs(account_id: account_id)
+      @paystubs.append(*paystubs)
+      check_paystub_volume(paystubs.size, account)
+    end
+
+    # determine if w2 or gig; true when the account was reclassified as gig
+    def classify_as_gig_from_shifts(employment, gigs)
+      return false if employment.nil? || employment.employment_type == :gig
+      return false unless Aggregators::FormatMethods::Pinwheel.gig_shift_types?(gigs.map(&:gig_type))
+
+      Rails.logger.info("PinwheelReport: treating account #{employment.account_id} as gig based on its shift types")
+      employment.employment_type = :gig
+      @fetched_days = @days_to_fetch_for_gig
+      true
+    end
+
+    def provider
+      :pinwheel
     end
 
     def fetch_account(account_id:)
-      account_json = @pinwheel_service.fetch_account(account_id: account_id)
+      account_json = prefetched_accounts[account_id] || @pinwheel_service.fetch_account(account_id: account_id)
       account_json["data"]
     end
 
@@ -48,11 +131,16 @@ module Aggregators::AggregatorReports
         from_pay_date: from_date,
         to_pay_date: to_date
       )
+      check_hours(json)
       json["data"].map { |paystub_json| Aggregators::ResponseObjects::Paystub.from_pinwheel(paystub_json) }
     end
 
-    def fetch_gigs(account_id:)
-      gigs_json = @pinwheel_service.fetch_shifts_api(account_id: account_id)
+    def fetch_gigs(account_id:, from:, to:)
+      gigs_json = @pinwheel_service.fetch_shifts_api(
+        account_id: account_id,
+        from_start_date: from,
+        to_start_date: to
+      )
       gigs_json["data"].map { |gig_json| Aggregators::ResponseObjects::Gig.from_pinwheel(gig_json) }
     end
 

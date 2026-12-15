@@ -41,4 +41,8 @@ class PayrollAccount::Pinwheel < PayrollAccount
     # Do nothing, as Pinwheel does not support the deletion of data via API.
     touch(:redacted_at)
   end
+
+  def one_to_one_employment_mapping?
+    true
+  end
 end

@@ -171,6 +171,50 @@ RSpec.describe Aggregators::Sdk::PinwheelService, type: :service do
 
       expect(response['data'].first['type']).to eq('shift')
     end
+
+    it "passes the start date range and page limit" do
+      service.fetch_shifts_api(account_id: account_id, from_start_date: "2025-01-01", to_start_date: "2025-03-31")
+
+      expect(
+        a_request(:get, %r{/v1/accounts/#{account_id}/shifts})
+          .with(query: { from_start_date: "2025-01-01", to_start_date: "2025-03-31", limit: "100" })
+      ).to have_been_made.once
+    end
+  end
+
+  describe "pagination" do
+    let(:account_id) { SecureRandom.uuid }
+    let(:paystubs_url) { %r{/v1/accounts/#{account_id}/paystubs} }
+
+    def page(ids, next_cursor)
+      {
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { meta: { count: ids.size, next_cursor: next_cursor }, data: ids.map { |id| { id: id } } }.to_json
+      }
+    end
+
+    it "follows next_cursor until it is null and combines every page" do
+      stub_request(:get, paystubs_url)
+        .with(query: { from_pay_date: "2025-01-01", limit: "100" })
+        .to_return(page(%w[a b], "cursor-2"))
+      stub_request(:get, paystubs_url)
+        .with(query: { from_pay_date: "2025-01-01", limit: "100", cursor: "cursor-2" })
+        .to_return(page(%w[c], nil))
+
+      response = service.fetch_paystubs_api(account_id: account_id, from_pay_date: "2025-01-01")
+
+      expect(response["data"].map { |d| d["id"] }).to eq(%w[a b c])
+      expect(response["meta"]).to eq("count" => 3, "next_cursor" => nil)
+    end
+
+    it "raises rather than returning truncated results when the cursor never ends" do
+      stub_const("#{described_class}::MAX_PAGINATION_PAGES", 3)
+      stub_request(:get, paystubs_url).to_return(page(%w[a], "same-cursor"))
+
+      expect { service.fetch_paystubs_api(account_id: account_id) }
+        .to raise_error(described_class::PaginationError)
+    end
   end
 
   describe "#fetch_platform" do

@@ -130,7 +130,7 @@ class AggregateDataPointComponent < ViewComponent::Base
   def employer_phone(phone_number)
     {
       label: I18n.t("cbv.summaries.show.phone_number"),
-      value: phone_number ? number_to_phone(phone_number) : I18n.t("shared.not_applicable")
+      value: phone_number.present? ? format_phone_number(phone_number) : I18n.t("shared.not_applicable")
     }
   end
 

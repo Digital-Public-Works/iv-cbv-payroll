@@ -9,6 +9,11 @@ module Aggregators::AggregatorReports
       raise "Cannot fetch a composite report"
     end
 
+    # needed for full ssn
+    def argyle_service
+      @argyle_service
+    end
+
     private
 
     def combine_reports(aggregator_reports)
@@ -18,6 +23,8 @@ module Aggregators::AggregatorReports
         @employments += aggregator_report.employments
         @incomes += aggregator_report.incomes
         @paystubs += aggregator_report.paystubs
+        @gigs += aggregator_report.gigs
+        @argyle_service ||= aggregator_report.argyle_service
 
         @fetched_days = [ @fetched_days, aggregator_report.fetched_days ].max
       end
