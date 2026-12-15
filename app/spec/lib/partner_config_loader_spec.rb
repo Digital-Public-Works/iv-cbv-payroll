@@ -372,7 +372,74 @@ RSpec.describe PartnerConfigLoader do
         loader.validate!
         expect(loader.errors).to include(/Invalid argyle_environment 'staging'/)
       end
+    end
 
+    context "payroll providers" do
+      def errors_for(overrides)
+        loader = loader_for(valid_yaml.merge(overrides))
+        loader.load!
+        loader.validate!
+        loader.errors
+      end
+
+      it "accepts a document without any provider keys (the column defaults: Argyle only, 100/0)" do
+        expect(errors_for({})).to be_empty
+      end
+
+      it "accepts both providers enabled with a split that adds up to 100" do
+        expect(errors_for("argyle_enabled" => true, "pinwheel_enabled" => true, "pinwheel_environment" => "sandbox",
+                          "percent_argyle" => 60, "percent_pinwheel" => 40)).to be_empty
+      end
+
+      it "accepts Pinwheel only" do
+        expect(errors_for("argyle_enabled" => false, "pinwheel_enabled" => true, "pinwheel_environment" => "production",
+                          "percent_argyle" => 0, "percent_pinwheel" => 100)).to be_empty
+      end
+
+      it "errors when no provider is enabled" do
+        expect(errors_for("argyle_enabled" => false, "pinwheel_enabled" => false))
+          .to include(/At least one payroll provider/)
+      end
+
+      it "errors when the percentages do not add up to 100" do
+        expect(errors_for("percent_argyle" => 100, "percent_pinwheel" => 50))
+          .to include("percent_argyle and percent_pinwheel must add up to 100 (they add up to 150)")
+      end
+
+      it "checks a missing percentage as its default" do
+        expect(errors_for("percent_pinwheel" => 50)).to include(/they add up to 150/)
+      end
+
+      it "errors on a percentage outside 0 to 100 or not a whole number" do
+        expect(errors_for("percent_argyle" => 150, "percent_pinwheel" => -50)).to include(
+          "percent_argyle must be a whole number from 0 to 100",
+          "percent_pinwheel must be a whole number from 0 to 100"
+        )
+        expect(errors_for("percent_argyle" => "50", "percent_pinwheel" => 50.0)).to include(
+          "percent_argyle must be a whole number from 0 to 100",
+          "percent_pinwheel must be a whole number from 0 to 100"
+        )
+      end
+
+      it "errors when an enabled flag is not a boolean" do
+        expect(errors_for("argyle_enabled" => "yes")).to include("argyle_enabled must be true or false")
+      end
+
+      it "requires pinwheel_environment when Pinwheel is enabled" do
+        expect(errors_for("pinwheel_enabled" => true, "percent_argyle" => 50, "percent_pinwheel" => 50))
+          .to include("pinwheel_environment is required when Pinwheel is enabled")
+      end
+
+      it "does not require pinwheel_environment when Pinwheel is disabled" do
+        expect(errors_for("pinwheel_enabled" => false)).to be_empty
+      end
+
+      it "errors on an invalid pinwheel_environment" do
+        expect(errors_for("pinwheel_environment" => "staging")).to include(/Invalid pinwheel_environment 'staging'/)
+      end
+    end
+
+    context "transmission credential requirements" do
       it "errors when a required transmission credential key is missing" do
         valid_yaml["transmission_methods"] = [
           { "method_type" => "sftp", "configs" => [
@@ -474,6 +541,31 @@ RSpec.describe PartnerConfigLoader do
       expect(pc.argyle_environment).to eq("sandbox")
       expect(pc.pay_income_days_w2).to eq(90)
       expect(pc.pay_income_days_gig).to eq(182)
+      expect(pc).to have_attributes(argyle_enabled: true, pinwheel_enabled: false, pinwheel_environment: nil,
+                                    percent_argyle: 100, percent_pinwheel: 0)
+    end
+
+    it "applies the provider settings" do
+      valid_yaml.merge!("pinwheel_enabled" => true, "pinwheel_environment" => "sandbox", "percent_argyle" => 30, "percent_pinwheel" => 70)
+      loader = loader_for(valid_yaml)
+      loader.load!
+      loader.validate!
+      loader.apply!
+
+      expect(PartnerConfig.find_by(partner_id: "test_partner")).to have_attributes(
+        argyle_enabled: true, pinwheel_enabled: true, pinwheel_environment: "sandbox", percent_argyle: 30, percent_pinwheel: 70
+      )
+    end
+
+    it "leaves stored provider settings alone when the documents omit them" do
+      create(:partner_config, partner_id: "test_partner", pinwheel_enabled: true, pinwheel_environment: "sandbox",
+                              percent_argyle: 50, percent_pinwheel: 50)
+      loader = loader_for(valid_yaml)
+      loader.load!
+      loader.validate!
+      loader.apply!
+
+      expect(PartnerConfig.find_by(partner_id: "test_partner")).to have_attributes(pinwheel_enabled: true, percent_argyle: 50, percent_pinwheel: 50)
     end
 
     it "applies include_paystubs" do

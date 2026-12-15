@@ -15,7 +15,11 @@ RSpec.describe "Admin API: reading partners", type: :request do
       expect(body["updated_at"]).to eq(admin_version("admin_spec"))
       expect(body["settings"]).to include("name" => "Admin Spec Agency", "pay_income_days_w2" => 90)
       expect(body["settings"]["invitation_attributes"]).to eq([ { "name" => "case_number", "required" => true }, { "name" => "first_name", "required" => false } ])
-      expect(body["credentials"].keys).to contain_exactly("partner_id", "argyle_environment", "weekly_report_recipients", "transmission_methods")
+      expect(body["credentials"].keys).to contain_exactly(
+        "partner_id", "argyle_environment", "weekly_report_recipients", "transmission_methods",
+        "argyle_enabled", "pinwheel_enabled", "percent_argyle", "percent_pinwheel"
+      )
+      expect(body["credentials"]).to include("argyle_enabled" => true, "pinwheel_enabled" => false, "percent_argyle" => 100, "percent_pinwheel" => 0)
       password = body["credentials"]["transmission_methods"][0]["configs"].find { |c| c["key"] == "password" }
       expect(password).to eq("key" => "password", "value" => "$ENCRYPTED", "encrypted" => true)
       expect(response.body).not_to include("stored-sftp-password")
@@ -30,13 +34,27 @@ RSpec.describe "Admin API: reading partners", type: :request do
   end
 
   describe "GET /api/admin/v1/schema" do
+    it "describes the payroll provider settings as environment values" do
+      admin_request(:get, "/api/admin/v1/schema")
+
+      by_name = json_body["scalars"].index_by { |f| f["name"] }
+      expect(by_name["argyle_enabled"]).to include("partition" => "credentials", "type" => "boolean", "default" => true)
+      expect(by_name["pinwheel_enabled"]).to include("partition" => "credentials", "type" => "boolean", "default" => false)
+      expect(by_name["pinwheel_environment"]).to include("partition" => "credentials", "enum" => %w[sandbox development production], "required" => false)
+      expect(by_name["percent_argyle"]).to include("partition" => "credentials", "type" => "integer", "default" => 100)
+      expect(by_name["percent_pinwheel"]).to include("partition" => "credentials", "type" => "integer", "default" => 0)
+    end
+
     it "describes every scalar with its partition, and each method's keys" do
       admin_request(:get, "/api/admin/v1/schema")
 
       expect(response).to have_http_status(:ok)
       body = json_body
       by_name = body["scalars"].index_by { |f| f["name"] }
-      expect(by_name.keys).to match_array(PartnerConfigLoader::SETTINGS_ATTRS + %w[argyle_environment weekly_report_recipients website])
+      expect(by_name.keys).to match_array(
+        PartnerConfigLoader::SETTINGS_ATTRS +
+          %w[argyle_environment weekly_report_recipients website argyle_enabled pinwheel_enabled pinwheel_environment percent_argyle percent_pinwheel]
+      )
       expect(by_name["name"]).to include("type" => "string", "required" => true, "partition" => "settings")
       expect(by_name["active_prod"]).to include("type" => "boolean", "default" => false)
       expect(by_name["encourage_link_sharing"]).to include("default" => true)
