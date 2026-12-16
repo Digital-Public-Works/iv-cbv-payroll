@@ -33,6 +33,7 @@ module Aggregators
           time: Time.current.to_i,
           cbv_applicant_id: @cbv_flow&.cbv_applicant_id,
           cbv_flow_id: @payroll_account.cbv_flow_id,
+          client_agency_id: @cbv_flow&.client_agency_id,
           device_id: @cbv_flow&.device_id,
           invitation_id: @cbv_flow&.cbv_flow_invitation_id
         })
@@ -52,6 +53,7 @@ module Aggregators
           time: Time.current.to_i,
           cbv_applicant_id: @cbv_flow&.cbv_applicant_id,
           cbv_flow_id: @payroll_account.cbv_flow_id,
+          client_agency_id: @cbv_flow&.client_agency_id,
           device_id: @cbv_flow&.device_id,
           invitation_id: @cbv_flow&.cbv_flow_invitation_id,
           errors: account_report.errors.full_messages.join(", ")

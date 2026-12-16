@@ -83,7 +83,7 @@ class Api::Admin::V1::BaseController < ActionController::API
       @current_actor = request.headers[AdminApi::RequestSignature::ACTOR_HEADER]
     else
       Rails.logger.warn("Admin API: rejected unauthenticated request to #{request.path}")
-      NewRelic::Agent.record_custom_event("AdminApiAuthFailure", path: request.path, method: request.request_method) if defined?(NewRelic::Agent)
+      NewRelic::Agent.record_custom_event("AdminApiAuthFailure", { path: request.path, method: request.request_method, **NewRelic::EventAttributes.agent_environment }) if defined?(NewRelic::Agent)
       render json: { errors: [ { message: "Unauthorized" } ] }, status: :unauthorized
     end
   end

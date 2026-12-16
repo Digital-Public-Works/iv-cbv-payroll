@@ -268,6 +268,8 @@ RSpec.describe Cbv::EmployerSearchesController do
                                   percent_argyle: 50,
                                   supported_providers: %i[argyle pinwheel],
                                   id: "sandbox",
+                                  partner_config_id: PartnerConfig.find_by(partner_id: "sandbox")&.id,
+                                  config_version: PartnerConfig.find_by(partner_id: "sandbox")&.updated_at,
                                   logo_path: nil,
                                   logo_square_path: nil,
                                   default_origin: "http://example.com")

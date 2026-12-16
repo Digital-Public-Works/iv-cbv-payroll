@@ -335,7 +335,9 @@ RSpec.describe ApplicationHelper do
   describe "#agency_website_link" do
     let(:url) { "https://compass.example.gov" }
     let(:current_agency) do
-      instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", agency_contact_website: url)
+      sandbox = PartnerConfig.find_by(partner_id: "sandbox")
+      instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", agency_contact_website: url,
+                      partner_config_id: sandbox&.id, config_version: sandbox&.updated_at)
     end
 
     before do

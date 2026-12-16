@@ -43,6 +43,7 @@ module Aggregators::AggregatorReports
       NewRelic::EventLogger.track(unexpected_hours_event_name, {
         time: Time.current.to_i,
         cbv_flow_id: payroll_accounts.first&.cbv_flow_id,
+        client_agency_id: payroll_accounts.first&.cbv_flow&.client_agency_id,
         warnings: warnings.full_messages.join(", "),
         provider: provider
       })

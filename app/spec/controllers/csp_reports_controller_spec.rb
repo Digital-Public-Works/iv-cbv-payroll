@@ -36,6 +36,19 @@ RSpec.describe CspReportsController, type: :controller do
         post :create, body: valid_csp_report.to_json
       end
 
+      it 'includes the partner whose subdomain the page was on' do
+        request.host = "sandbox.example.com"
+        expect(NewRelic::EventLogger).to receive(:track).with("CSPViolation", hash_including(client_agency_id: "sandbox"))
+
+        post :create, body: valid_csp_report.to_json
+      end
+
+      it 'sends a nil partner from the base domain' do
+        expect(NewRelic::EventLogger).to receive(:track).with("CSPViolation", hash_including(client_agency_id: nil))
+
+        post :create, body: valid_csp_report.to_json
+      end
+
       it 'does not send the original policy to New Relic' do
         expect(NewRelic::EventLogger).to receive(:track).with(
           "CSPViolation",

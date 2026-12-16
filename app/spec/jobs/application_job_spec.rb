@@ -39,6 +39,13 @@ RSpec.describe ApplicationJob do
         .with("QueueJobFailed", hash_including(client_agency_id: "sandbox", cbv_flow_id: 123))
     end
 
+    it "includes the environment on the QueueJobFailed event" do
+      expect { PartnerTaggedTestJob.perform_now }.to raise_error("failed")
+
+      expect(NewRelic::Agent).to have_received(:record_custom_event)
+        .with("QueueJobFailed", hash_including(env: NewRelic::EventAttributes.env))
+    end
+
     it "adds extra attributes to both the transaction and the QueueJobFailed event" do
       job_class = Class.new(ApplicationJob) do
         def self.name = "ExtraAttributesTestJob"
