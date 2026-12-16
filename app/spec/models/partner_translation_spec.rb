@@ -29,31 +29,33 @@ RSpec.describe PartnerTranslation, type: :model do
 
       expect(cache.exist?(cache_key)).to be(false)
     end
+
+    it "clears the cached lookup under any version, and leaves other keys alone" do
+      versioned_key = described_class.cache_key_for(partner_config.id, "en", translation_key, version: partner_config.updated_at)
+      other_key = described_class.cache_key_for(partner_config.id, "en", "#{translation_key}.other", version: partner_config.updated_at)
+      cache.write(versioned_key, "Old text")
+      cache.write(other_key, "Other text")
+
+      translation.update!(value: "New text")
+
+      expect(cache.exist?(versioned_key)).to be(false)
+      expect(cache.read(other_key)).to eq("Other text")
+    end
   end
 
-  describe ".expire_cache_for_partner" do
-    let(:partner_config_cache_key) { "partner_config/#{partner_config.partner_id}" }
-    let(:other_partner_key) { described_class.cache_key_for(partner_config.id + 1000, "en", translation_key) }
+  describe ".cache_key_for" do
+    it "includes the partner config version to the microsecond when given" do
+      version = Time.utc(2026, 12, 15, 10, 30, 0, 123_456)
 
-    before do
-      cache.write(cache_key, "Old text")
-      cache.write(described_class.cache_key_for(partner_config.id, "es", "cbv.entries.show.checkbox"), "Texto viejo")
-      cache.write(partner_config_cache_key, partner_config)
-      cache.write(other_partner_key, "Another partner's text")
+      expect(described_class.cache_key_for(7, "en", "a.b", version: version))
+        .to eq("partner_translation/7/20261215103000123456/en/a.b")
     end
 
-    it "clears every cached translation and the cached config for the partner" do
-      described_class.expire_cache_for_partner(partner_config)
+    it "gives a different key once the version moves, so old entries are no longer read" do
+      before = described_class.cache_key_for(7, "en", "a.b", version: Time.utc(2026, 12, 15, 10, 30, 0, 1))
+      after = described_class.cache_key_for(7, "en", "a.b", version: Time.utc(2026, 12, 15, 10, 30, 0, 2))
 
-      expect(cache.exist?(cache_key)).to be(false)
-      expect(cache.exist?(described_class.cache_key_for(partner_config.id, "es", "cbv.entries.show.checkbox"))).to be(false)
-      expect(cache.exist?(partner_config_cache_key)).to be(false)
-    end
-
-    it "leaves other partners' cached translations alone" do
-      described_class.expire_cache_for_partner(partner_config)
-
-      expect(cache.read(other_partner_key)).to eq("Another partner's text")
+      expect(after).not_to eq(before)
     end
   end
 end
