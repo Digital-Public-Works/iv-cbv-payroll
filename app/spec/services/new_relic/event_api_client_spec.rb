@@ -30,6 +30,26 @@ RSpec.describe NewRelic::EventApiClient do
       expect(json_body.first["speak"]).to eq("meow")
     end
 
+    it "adds the environment to every event, so alerts can tell environments apart" do
+      allow(NewRelic::Agent.config).to receive(:[]).and_call_original
+      allow(NewRelic::Agent.config).to receive(:[]).with(:app_name).and_return([ "DiCIT VMI (Demo)" ])
+
+      client.send_event(event_type, attributes)
+
+      json_body = JSON.parse(Zlib.gunzip(requests.first.body)).first
+      expect(json_body["appName"]).to eq("DiCIT VMI (Demo)")
+      expect(json_body["env"]).to eq(NewRelic::EventAttributes.env)
+      expect(json_body["env"]).to be_present
+    end
+
+    it "doesn't let an event's own attributes override the environment" do
+      client.send_event(event_type, { "appName" => "spoofed", "env" => "spoofed", "speak" => "meow" })
+
+      json_body = JSON.parse(Zlib.gunzip(requests.first.body)).first
+      expect(json_body["appName"]).to eq(NewRelic::EventAttributes.app_name)
+      expect(json_body["env"]).to eq(NewRelic::EventAttributes.env)
+    end
+
     it "raises a Faraday::Error when the API returns a 500" do
       stub_request(:post, expected_url).to_return(status: 500)
 

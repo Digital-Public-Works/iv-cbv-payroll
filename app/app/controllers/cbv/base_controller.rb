@@ -44,6 +44,7 @@ class Cbv::BaseController < ApplicationController
         Rails.logger.warn("Invitation #{invitation.id} reached flow limit")
         NewRelic::EventLogger.track(TrackEvent::InvitationLimitReached, {
           invitation_id: invitation.id,
+          client_agency_id: invitation.client_agency_id,
           cbv_flow_count: invitation.cbv_flows.count
         })
         return redirect_to(root_url, flash: { alert: t("cbv.error_invitation_limit_reached") })

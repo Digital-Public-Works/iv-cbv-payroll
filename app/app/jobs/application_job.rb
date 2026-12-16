@@ -31,7 +31,8 @@ class ApplicationJob < ActiveJob::Base
       failed_at: Time.current.to_s,
       error_class: error.class.name,
       error_message: error.message,
-      retryable: !error.is_a?(NonRetryableError)
+      retryable: !error.is_a?(NonRetryableError),
+      **NewRelic::EventAttributes.agent_environment
     }.merge(@newrelic_attributes || {}))
     raise error unless error.is_a?(NonRetryableError)
   end
