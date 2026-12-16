@@ -8,18 +8,16 @@ class PartnerTranslation < ApplicationRecord
   after_save :expire_cache
   after_destroy :expire_cache
 
-  def self.cache_key_for(partner_config_id, locale, translation_key)
-    "partner_translation/#{partner_config_id}/#{locale}/#{translation_key}"
-end
-
-  def self.expire_cache_for_partner(partner_config)
-    Rails.cache.delete("partner_config/#{partner_config.partner_id}")
-    Rails.cache.delete_matched(%r{\Apartner_translation/#{partner_config.id}/})
+  def self.cache_key_for(partner_config_id, locale, translation_key, version: nil)
+    version_segment = version ? "#{version.utc.strftime('%Y%m%d%H%M%S%6N')}/" : ""
+    "partner_translation/#{partner_config_id}/#{version_segment}#{locale}/#{translation_key}"
   end
 
   private
 
   def expire_cache
-    Rails.cache.delete(self.class.cache_key_for(partner_config_id, locale, key))
+    Rails.cache.delete_matched(
+      %r{\Apartner_translation/#{partner_config_id}/(?:\d+/)?#{Regexp.escape(locale)}/#{Regexp.escape(key)}\z}
+    )
   end
 end

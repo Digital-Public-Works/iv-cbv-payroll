@@ -170,7 +170,7 @@ RSpec.describe ClientAgencyConfig do
       config["ghost"]
     end
 
-    it "picks up a partner added after the known keys were loaded, once their TTL expires" do
+    it "picks up a partner added after the known keys were loaded, at the next version check" do
       config = described_class.new(true)
       fake_time = 0.0
       allow(config).to receive(:now) { fake_time }
@@ -188,10 +188,12 @@ RSpec.describe ClientAgencyConfig do
       )
       pc.partner_transmission_methods.create!(method_type: :shared_email)
 
-      fake_time = ClientAgencyConfig::KNOWN_KEYS_TTL_SECONDS - 1
+      # Before the next version check, the snapshot is used as is.
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS - 1
       expect(config["late_arrival"]).to be_nil
 
-      fake_time = ClientAgencyConfig::KNOWN_KEYS_TTL_SECONDS + 1
+      # The check sees partner_configs changed and reloads the snapshot.
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS + 1
       expect(config["late_arrival"]&.agency_name).to eq("Late Arrival Agency")
     end
 
@@ -255,35 +257,77 @@ RSpec.describe ClientAgencyConfig do
       config["foo"]
     end
 
-    it "picks up database changes after the cache TTL expires" do
+    it "picks up a change made by another process at the next version check, well before the TTL" do
       config = described_class.new(true)
       fake_time = 0.0
       allow(config).to receive(:now) { fake_time }
 
       expect(config["foo"].agency_name).to eq("Foo Agency Name")
 
+      # Another process edits the partner; this process's cache isn't told.
       sample_config.update!(name: "Renamed Foo Agency")
 
-      # Still within the TTL: the cached value is returned.
-      fake_time = ClientAgencyConfig::CACHE_TTL_SECONDS - 1
+      # Before the next version check: the cached value is returned.
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS - 1
       expect(config["foo"].agency_name).to eq("Foo Agency Name")
 
-      # Past the TTL: the agency is reloaded from the database.
-      fake_time = ClientAgencyConfig::CACHE_TTL_SECONDS + 1
+      # The check sees updated_at moved and reloads.
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS + 1
       expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
     end
 
-    it "reloads a partner before the TTL once it is expired" do
+    it "keeps serving the cached agency without reloading when the version is unchanged" do
       config = described_class.new(true)
       fake_time = 0.0
       allow(config).to receive(:now) { fake_time }
 
-      expect(config["foo"].agency_name).to eq("Foo Agency Name")
+      expect(PartnerConfig).to receive(:find_by).with(partner_id: "foo").once.and_call_original
 
-      sample_config.update!(name: "Renamed Foo Agency")
-      config.expire("foo")
+      config["foo"]
+      [ 6, 12, 60, 300 ].each do |t|
+        fake_time = t
+        expect(config["foo"].agency_name).to eq("Foo Agency Name")
+      end
+    end
 
-      expect(config["foo"].agency_name).to eq("Renamed Foo Agency")
+    it "checks the version at most once per interval" do
+      config = described_class.new(true)
+      fake_time = 0.0
+      allow(config).to receive(:now) { fake_time }
+      config["foo"]
+
+      allow(config).to receive(:partner_version).and_call_original
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS + 1
+      3.times { config["foo"] }
+
+      expect(config).to have_received(:partner_version).once
+    end
+
+    it "stops serving a partner deactivated by another process at the next version check" do
+      config = described_class.new(false)
+      allow(config).to receive(:demo_mode?).and_return(true)
+      sample_config.update!(active_demo: true)
+      fake_time = 0.0
+      allow(config).to receive(:now) { fake_time }
+
+      expect(config["foo"]).to be_present
+
+      sample_config.update!(active_demo: false)
+      fake_time = ClientAgencyConfig::VERSION_CHECK_SECONDS + 1
+
+      expect(config["foo"]).to be_nil
+    end
+
+    it "still reloads once the TTL expires" do
+      config = described_class.new(true)
+      fake_time = 0.0
+      allow(config).to receive(:now) { fake_time }
+
+      expect(PartnerConfig).to receive(:find_by).with(partner_id: "foo").twice.and_call_original
+
+      config["foo"]
+      fake_time = ClientAgencyConfig::CACHE_TTL_SECONDS + 1
+      config["foo"]
     end
   end
 
