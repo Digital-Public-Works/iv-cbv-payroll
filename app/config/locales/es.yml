@@ -742,12 +742,12 @@ es:
       feedback: Compartir comentarios
     header:
       aria_label: Menú principal
-      menu: Menú
       cbv_flow_title:
         sandbox: Agencia de pruebas CBV
       close: Cerrar
       help: Ayuda
       log_out: Cerrar sesión
+      menu: Menú
       preheader:
         default: Un sitio web en colaboración con la Agencia de pruebas CBV.
       primary: Menú principal
