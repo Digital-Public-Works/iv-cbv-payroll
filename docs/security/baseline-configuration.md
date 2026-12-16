@@ -194,7 +194,7 @@ Each review is recorded in Part C. An entry gives the date, what triggered the r
 
 | # | Date | Trigger | Result | Reviewer | Approval |
 |---|---|---|---|---|---|
-| 1 | 2026-12-16 | Significant change (12/3 production release) and component upgrades; first review | Baseline established (version 1.0); one unmanaged resource removed | Runako Godfrey, Security lead | PR #____ |
+| 1 | 2026-12-16 | Significant change (12/3 production release) and component upgrades; first review | Baseline established (version 1.0); one unmanaged resource removed | Runako Godfrey, Security lead | PR #894 |
 
 **Entry 1: 2026-12-16**
 
