@@ -434,6 +434,12 @@ RSpec.describe PartnerConfigLoader do
         expect(errors_for("pinwheel_enabled" => false)).to be_empty
       end
 
+      it "accepts each valid pinwheel_environment" do
+        %w[sandbox development production].each do |environment|
+          expect(errors_for("pinwheel_environment" => environment)).not_to include(/pinwheel_environment/)
+        end
+      end
+
       it "errors on an invalid pinwheel_environment" do
         expect(errors_for("pinwheel_environment" => "staging")).to include(/Invalid pinwheel_environment 'staging'/)
       end

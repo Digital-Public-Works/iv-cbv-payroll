@@ -40,7 +40,7 @@ RSpec.describe "Admin API: reading partners", type: :request do
       by_name = json_body["scalars"].index_by { |f| f["name"] }
       expect(by_name["argyle_enabled"]).to include("partition" => "credentials", "type" => "boolean", "default" => true)
       expect(by_name["pinwheel_enabled"]).to include("partition" => "credentials", "type" => "boolean", "default" => false)
-      expect(by_name["pinwheel_environment"]).to include("partition" => "credentials", "enum" => %w[sandbox production], "required" => false)
+      expect(by_name["pinwheel_environment"]).to include("partition" => "credentials", "enum" => %w[sandbox development production], "required" => false)
       expect(by_name["percent_argyle"]).to include("partition" => "credentials", "type" => "integer", "default" => 100)
       expect(by_name["percent_pinwheel"]).to include("partition" => "credentials", "type" => "integer", "default" => 0)
     end

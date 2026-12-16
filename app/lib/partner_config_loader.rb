@@ -75,7 +75,7 @@ class PartnerConfigLoader
   # Credential attrs that must be present (with a valid value) in every env.
   REQUIRED_CREDENTIAL_ATTRS = %w[argyle_environment].freeze
   VALID_ARGYLE_ENVIRONMENTS = %w[sandbox production].freeze
-  VALID_PINWHEEL_ENVIRONMENTS = %w[sandbox production].freeze
+  VALID_PINWHEEL_ENVIRONMENTS = %w[sandbox development production].freeze
   PROVIDER_ENABLED_ATTRS = %w[argyle_enabled pinwheel_enabled].freeze
   PROVIDER_PERCENT_ATTRS = %w[percent_argyle percent_pinwheel].freeze
 
