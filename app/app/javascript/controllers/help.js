@@ -61,8 +61,6 @@ export default class extends Controller {
   // Return focus to the menu button instead.
   returnFocusToMenuIfOpenerHidden(wrapper) {
     const opener = wrapper.dataset.opener && document.getElementById(wrapper.dataset.opener)
-    console.log(opener)
-    console.log(opener.getClientRects().length > 0)
     if (!opener || opener.getClientRects().length > 0) return
 
     const menuButton = document.querySelector(".usa-menu-btn")
