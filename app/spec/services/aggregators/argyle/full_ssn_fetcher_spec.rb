@@ -138,6 +138,18 @@
           allow(NewRelic::Agent).to receive(:notice_error)
         end
 
+        it "returns nil even when the event logger returns a value" do
+          allow(event_logger).to receive(:track).and_return(instance_double(MixpanelEventTrackingJob))
+
+          result = fetcher.fetch(
+            account_id: account_id,
+            cbv_flow_id: cbv_flow_id,
+            client_agency_id: client_agency_id
+          )
+
+          expect(result).to be_nil
+        end
+
         it "returns nil" do
           expect {
             @result = fetcher.fetch(
