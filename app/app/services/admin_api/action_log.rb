@@ -7,8 +7,9 @@ module AdminApi
       fields = {
         action: action,
         actor: actor,
-        env: ENV["DOMAIN_NAME"].presence || Rails.env,
+        env: NewRelic::EventAttributes.env,
         partner: partner_id,
+        client_agency_id: partner_id,
         changed: Array(changed).join(","),
         result: result
       }.merge(extra)

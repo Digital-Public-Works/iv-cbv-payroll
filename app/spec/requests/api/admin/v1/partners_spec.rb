@@ -97,6 +97,15 @@ RSpec.describe "Admin API: partners", type: :request do
       expect(JSON.parse(response.body)).to eq("errors" => [ { "message" => "Unauthorized" } ])
     end
 
+    it "records the auth failure in New Relic with the environment" do
+      allow(NewRelic::Agent).to receive(:record_custom_event)
+
+      get path
+
+      expect(NewRelic::Agent).to have_received(:record_custom_event)
+        .with("AdminApiAuthFailure", hash_including(path: path, method: "GET", env: NewRelic::EventAttributes.env))
+    end
+
     it "returns 401 for a signature made with another secret" do
       get path, headers: signed_headers(secret: "wrong-secret")
 

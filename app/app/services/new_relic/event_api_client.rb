@@ -37,8 +37,10 @@ module NewRelic
       end
     end
 
+    # Every event carries its environment (appName, env) so alerts can tell
+    # demo, a11y and prod apart
     def send_event(event_type, attributes = {})
-      payload = [ { eventType: event_type, **attributes } ].to_json
+      payload = [ { eventType: event_type, **attributes.symbolize_keys, **EventAttributes.environment } ].to_json
       compressed_body = Zlib.gzip(payload)
 
       path = "/v1/accounts/#{ACCOUNT_ID}/events"
