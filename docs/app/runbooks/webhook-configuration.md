@@ -89,13 +89,13 @@ m.create_subscriptions_if_necessary("https://demo.divt.app", "demo-argyle-sandbo
 ```ruby
 # In local Rails console
 
-# For agencies using Argyle production environment
-# Ensure SANDBOX_ARGYLE_ENVIRONMENT=production in Parameter Store first
+# Registers in the Argyle environment set on the partner's argyle_environment
+# (Admin Portal). Use a partner whose argyle_environment is production.
 m = ArgyleWebhooksManager.new(agency_id: "sandbox")
 m.create_subscriptions_if_necessary("https://verifymyincome.org", "production-argyle")
 
-# For agencies using Argyle sandbox in production (if needed)
-# Ensure SANDBOX_ARGYLE_ENVIRONMENT=sandbox in Parameter Store first
+# For partners using Argyle sandbox in production (if needed), use a partner
+# whose argyle_environment is sandbox
 m = ArgyleWebhooksManager.new(agency_id: "sandbox")
 m.create_subscriptions_if_necessary("https://verifymyincome.org", "production-argyle-sandbox")
 ```
@@ -124,7 +124,7 @@ end
 #### For Demo Environment
 
 ```ruby
-# In local Rails console
+# In local Rails console (defaults to the Pinwheel "sandbox" environment)
 m = PinwheelWebhookManager.new
 m.create_subscription_if_necessary("https://demo.divt.app", "DEMO")
 ```
@@ -132,9 +132,9 @@ m.create_subscription_if_necessary("https://demo.divt.app", "DEMO")
 #### For Production Environment
 
 ```ruby
-# In local Rails console
-# Ensure SANDBOX_PINWHEEL_ENVIRONMENT=production in Parameter Store for production webhooks
-m = PinwheelWebhookManager.new
+# In local Rails console. Pass the Pinwheel environment to register in
+# ("sandbox", "development" or "production"); each has its own subscriptions.
+m = PinwheelWebhookManager.new("production")
 m.create_subscription_if_necessary("https://verifymyincome.org", "production-pinwheel")
 ```
 
@@ -144,11 +144,7 @@ Check Pinwheel dashboard to confirm webhooks are registered with correct URLs an
 
 ## Agency-Specific Webhook Configuration
 
-Different client agencies may use different provider environments. Configure based on agency requirements:
-
-### Sandbox Agency (Testing)
-- Uses environment specified in `SANDBOX_ARGYLE_ENVIRONMENT`
-- Uses environment specified in `SANDBOX_PINWHEEL_ENVIRONMENT`
+Different partners may use different provider environments. Each partner's `argyle_environment` and `pinwheel_environment` are set in the Admin Portal (Environment values), not in Parameter Store. Register webhooks in every provider environment that an enabled partner uses.
 
 ## Webhook URL Patterns
 

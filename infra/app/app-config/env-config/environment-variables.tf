@@ -96,17 +96,9 @@ locals {
       manage_method     = "manual"
       secret_store_name = "/service/${var.app_name}-${var.environment}/pinwheel-api-token-sandbox"
     },
-    SANDBOX_PINWHEEL_ENVIRONMENT = {
-      manage_method     = "manual"
-      secret_store_name = "/service/${var.app_name}-${var.environment}/sandbox-pinwheel-environment"
-    },
 
 
     # Argyle Configuration:
-    SANDBOX_ARGYLE_ENVIRONMENT = {
-      manage_method     = "manual"
-      secret_store_name = "/service/${var.app_name}-${var.environment}/sandbox-argyle-environment"
-    },
     ARGYLE_API_TOKEN_SANDBOX_ID = {
       manage_method     = "manual"
       secret_store_name = "/service/${var.app_name}-${var.environment}/argyle-api-token-sandbox-id"

@@ -95,7 +95,8 @@ Use this checklist after deploying infrastructure and application to ensure all 
 
 ### Agency Configuration
 - [ ] **Sandbox agency configured** for testing:
-  - `SANDBOX_DOMAIN_NAME`, `SANDBOX_ARGYLE_ENVIRONMENT`, `SANDBOX_PINWHEEL_ENVIRONMENT`
+  - `SANDBOX_DOMAIN_NAME`
+  - Argyle/Pinwheel environments set per partner in the Admin Portal
   - `AGENCY_DEFAULT_ACTIVE=false` (disabled by default)
 
 ### SFTP Configuration (Arizona DES)
