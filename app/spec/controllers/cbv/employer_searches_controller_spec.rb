@@ -254,6 +254,40 @@ RSpec.describe Cbv::EmployerSearchesController do
         get :show, params: { query: "results" }
       end
 
+      it "tracks EmployerSearchDifference event when both are configured" do
+        allow(MixpanelEventTrackingJob).to receive(:perform_later)
+        pinwheel_stub_request_items_response
+
+        # Ensure both are enabled in the mock config
+        config = instance_double(ClientAgencyConfig::ClientAgency,
+                                  argyle_enabled: true,
+                                  pinwheel_enabled: true,
+                                  argyle_environment: "sandbox",
+                                  pinwheel_environment: "sandbox",
+                                  percent_pinwheel: 50,
+                                  percent_argyle: 50,
+                                  supported_providers: %i[argyle pinwheel],
+                                  id: "sandbox",
+                                  partner_config_id: PartnerConfig.find_by(partner_id: "sandbox")&.id,
+                                  config_version: PartnerConfig.find_by(partner_id: "sandbox")&.updated_at,
+                                  logo_path: nil,
+                                  logo_square_path: nil,
+                                  default_origin: "http://example.com")
+        allow(ClientAgencyConfig.instance).to receive(:[]).and_return(config)
+
+        expect(MixpanelEventTrackingJob).to receive(:perform_later).with(
+          "EmployerSearchDifference", anything, hash_including(
+          cbv_applicant_id: cbv_flow.cbv_applicant_id,
+          cbv_flow_id: cbv_flow.id,
+          invitation_id: cbv_flow.cbv_flow_invitation_id,
+          argyle_unique: be_a(Integer),
+          pinwheel_unique: be_a(Integer),
+          overlap: be_a(Integer),
+          query: "results"
+        ))
+        get :show, params: { query: "results" }
+      end
+
       it "renders the back to top button with correct tracking attributes" do
         get :show, params: { query: "results" }
 

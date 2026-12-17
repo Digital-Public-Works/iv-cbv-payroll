@@ -35,6 +35,8 @@ module Aggregators
           success: false,
           error_class: e.class.name
         )
+
+        nil
       end
 
       private

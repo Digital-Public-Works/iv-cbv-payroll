@@ -89,6 +89,7 @@ module TrackEvent
   ApplicantRestartedWithGenericLinkOnTimeout = "ApplicantRestartedWithGenericLinkOnTimeout"
   ApplicantSavedPaymentDetails = "ApplicantSavedPaymentDetails"
   ApplicantSearchedForEmployer = "ApplicantSearchedForEmployer"
+  EmployerSearchDifference = "EmployerSearchDifference"
   ApplicantSelectedEmployerOrPlatformItem = "ApplicantSelectedEmployerOrPlatformItem"
   ApplicantSharedIncomeSummary = "ApplicantSharedIncomeSummary"
   ApplicantSubmittedInformationPage = "ApplicantSubmittedInformationPage"
@@ -121,6 +122,10 @@ module TrackEvent
   EmailSent = "EmailSent"
   IncomeSummaryMatchedAgencyNames = "IncomeSummaryMatchedAgencyNames"
   InvitationLimitReached = "InvitationLimitReached"
+  PinwheelPaystubHours = "PinwheelPaystubHours"
+  PinwheelDataUnexpectedHours = "PinwheelDataUnexpectedHours"
   QueueJobFailed = "QueueJobFailed"
+  ReportDelivery = "ReportDelivery"
+  WebhookEventTriggered = "WebhookEventTriggered"
   WeeklySummaryEmail = "WeeklySummaryEmail"
 end

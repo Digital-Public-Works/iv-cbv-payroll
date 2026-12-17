@@ -24,7 +24,7 @@ RSpec.describe Transmitters::SftpTransmitter do
   let(:expected_paystubs_filename) { TransmissionFilename.basename_for(cbv_flow: cbv_flow, agency: mock_client_agency, method_type: :sftp, suffix: "_paystubs") }
 
   before do
-    allow(mock_client_agency).to receive_messages(id: "sandbox", timezone: "UTC", argyle_environment: "sandbox")
+    allow(mock_client_agency).to receive_messages(id: "sandbox", timezone: "UTC", argyle_environment: "sandbox", pinwheel_environment: "sandbox")
     allow(SftpGateway).to receive(:new).and_return(sftp_gateway)
     allow(sftp_gateway).to receive(:upload_data)
     allow_any_instance_of(PdfService).to receive(:generate)

@@ -41,6 +41,19 @@ RSpec.describe Aggregators::PaystubsPdfService do
   end
 
 
+  describe "Pinwheel accounts" do
+    # Payroll documents come from Argyle; a Pinwheel account ID means nothing to Argyle's API.
+    it "only asks Argyle for documents on Argyle accounts" do
+      create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: "pinwheel-acct-1")
+      allow(argyle_service).to receive(:fetch_payroll_documents_api).and_return({ "results" => [] })
+
+      subject.generate rescue nil
+
+      expect(argyle_service).to have_received(:fetch_payroll_documents_api).with(hash_including(account: account_id)).once
+      expect(argyle_service).not_to have_received(:fetch_payroll_documents_api).with(hash_including(account: "pinwheel-acct-1"))
+    end
+  end
+
   describe "document window and alignment" do
     # Without a window Argyle returns every document it holds for the account,
     # which is how a 90-day report ended up with 150+ statements going back years.
@@ -264,9 +277,13 @@ RSpec.describe Aggregators::PaystubsPdfService do
         id:                 "sandbox",
         logo_path:          "https://example.test/logo.png", # URL logo => no asset-pipeline lookup
         allow_user_comment: allow_user_comment,
-        allow_outside_jobs: allow_outside_jobs
+        allow_outside_jobs: allow_outside_jobs,
+        partner_config_id:  sandbox_partner_config&.id,
+        config_version:     sandbox_partner_config&.updated_at
       ).tap { |a| allow(a).to receive(:present?).and_return(true) }
     end
+
+    let(:sandbox_partner_config) { PartnerConfig.find_by(partner_id: "sandbox") }
 
     let(:allow_user_comment) { true }
     let(:allow_outside_jobs) { true }
@@ -329,7 +346,8 @@ RSpec.describe Aggregators::PaystubsPdfService do
 
     context "when the agency has no logo configured" do
       let(:current_agency) do
-        instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", logo_path: "", allow_user_comment: true, allow_outside_jobs: true)
+        instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", logo_path: "", allow_user_comment: true, allow_outside_jobs: true,
+                        partner_config_id: sandbox_partner_config&.id, config_version: sandbox_partner_config&.updated_at)
           .tap { |a| allow(a).to receive(:present?).and_return(true) }
       end
 

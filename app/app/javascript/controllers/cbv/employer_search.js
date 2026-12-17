@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { createModalAdapter } from "@js/utilities/createModalAdapter"
 import { loadProviderResources } from "@js/utilities/loadProviderResources.ts"
 import { toggleErrorIds, updateAriaLiveRegion } from "@js/utilities/accessibility"
+import { addCbvFlowField } from "@js/utilities/cbvFlowBinding"
 
 export default class extends Controller {
   static targets = [
@@ -22,6 +23,7 @@ export default class extends Controller {
     cbvFlowId: Number,
     headingDefault: String,
     headingResults: String,
+    supportedProviders: Array,
   }
 
   // Turbo replaces the popular-providers frame's contents on every tab
@@ -39,7 +41,7 @@ export default class extends Controller {
   }
 
   async initialize() {
-    await loadProviderResources()
+    await loadProviderResources(this.supportedProvidersValue)
   }
 
   async connect() {
@@ -190,12 +192,13 @@ export default class extends Controller {
 
   onSuccess(accountId) {
     this.userAccountIdTarget.value = accountId
+    addCbvFlowField(this.formTarget)
     this.formTarget.submit()
   }
 
   async select(event) {
     this.disableButtons()
-    const { responseType, id, name, isDefaultOption, providerName } = event.currentTarget.dataset
+    const { responseType, id, name, isDefaultOption, providerName, onlyProviderAvailable } = event.currentTarget.dataset
 
     const adapter = createModalAdapter(providerName)
 
@@ -208,7 +211,8 @@ export default class extends Controller {
       requestData: {
         responseType,
         id,
-        isDefaultOption,
+        isDefaultOption: isDefaultOption === "true",
+        onlyProviderAvailable: onlyProviderAvailable === "true",
         providerName,
         name,
       },

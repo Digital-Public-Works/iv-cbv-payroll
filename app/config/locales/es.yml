@@ -355,6 +355,14 @@ es:
         subheader_html: Hemos recopilado sus registros de pago del último %{report_data_range}, desde el %{start_date} hasta el %{end_date}.<br>Por favor, revise su información. Si falta información o si es incorrecta, deja un comentario para %{agency_acronym}. Su comentario se incluirá en su reporte de ingresos.
         subheader_no_comments_html: Hemos recopilado sus registros de pago del último %{report_data_range}, desde el %{start_date} hasta el %{end_date}.<br>Por favor, revise su información.
         unknown: Desconocido
+    sessions:
+      switched:
+        description: Tiene Verify My Income abierta en otra pestaña o ventana. Cierre esta página y busque la pestaña o ventana con su sesión más reciente
+        next_steps: Tiene Verify My Income abierta en otra pestaña o ventana. Cierre esta página y busque la pestaña o ventana con su sesión más reciente.
+        open_elsewhere:
+          description: Tiene Verify My Income abierta en otra pestaña o ventana. Cierre esta página y busque la pestaña o ventana con su sesión más reciente.
+          title: Verify My Income está abierta en otra pestaña o ventana
+        title: Esta página ya no está activa.
     submits:
       show:
         application_or_recertification_date: SNAP application or recertification interview date

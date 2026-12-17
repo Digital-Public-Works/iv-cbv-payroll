@@ -347,7 +347,7 @@ class DataRetentionService
     attributes[:error_class] = error.class.name if error
 
     Rails.logger.info("#{RUN_EVENT} #{attributes.map { |k, v| "#{k}=#{v}" }.join(' ')}")
-    NewRelic::Agent.record_custom_event(RUN_EVENT, attributes) if defined?(NewRelic::Agent)
+    NewRelic::Agent.record_custom_event(RUN_EVENT, attributes.merge(NewRelic::EventAttributes.agent_environment)) if defined?(NewRelic::Agent)
   end
 
   # Backstop: CbvFlows older than REDACT_BACKSTOP that escaped #redact_cbv_flows.

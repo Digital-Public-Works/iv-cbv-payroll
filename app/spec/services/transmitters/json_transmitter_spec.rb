@@ -32,7 +32,7 @@ RSpec.describe Transmitters::JsonTransmitter do
   let!(:api_token) { create(:api_access_token, user: service_user) }
 
   before do
-    allow(mock_client_agency).to receive_messages(id: "sandbox", include_paystubs: false)
+    allow(mock_client_agency).to receive_messages(id: "sandbox", include_paystubs: false, pinwheel_environment: "sandbox")
     allow(CbvApplicant).to receive(:valid_attributes_for_agency).with("sandbox").and_return([ "case_number" ])
     allow(Rails.logger).to receive(:error)
   end

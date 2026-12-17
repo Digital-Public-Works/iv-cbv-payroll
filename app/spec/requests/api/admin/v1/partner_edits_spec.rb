@@ -87,6 +87,40 @@ RSpec.describe "Admin API: editing partners", type: :request do
       expect(admin_version("admin_spec")).not_to eq(before)
     end
 
+    # partner_configs.updated_at is also the version every VMI process checks to
+    # refresh its cached copy of the partner, so each kind of portal edit must move it.
+    describe "moving the version token (and so refreshing every process's cache)" do
+      def expect_version_to_move
+        before = admin_version("admin_spec")
+        Timecop.travel(1.second.from_now) { yield }
+        expect(response).to have_http_status(:ok)
+        expect(admin_version("admin_spec")).to be > before
+      end
+
+      it "moves for an environment value (scalar) change" do
+        expect_version_to_move { patch_partner(credentials: { weekly_report_recipients: "changed@example.org" }) }
+      end
+
+      it "moves for an application attribute change" do
+        expect_version_to_move do
+          patch_partner(settings: { application_attributes: [
+            { name: "case_number", data_type: "string", validation_regex: "\\A\\d{8}\\z", required_for_submit: true },
+            { name: "first_name", data_type: "string", description: "Given name" }
+          ] })
+        end
+      end
+
+      it "moves for an attribute usage change" do
+        expect_version_to_move { patch_partner(settings: { applicant_input_page: [ { name: "first_name", required: false } ] }) }
+      end
+
+      it "moves for a translation change" do
+        translations = admin_settings_document("admin_spec")["translations"].deep_dup
+        translations["en"]["shared.header.preheader"] = "Changed"
+        expect_version_to_move { patch_partner(settings: { translations: translations }) }
+      end
+    end
+
     it "replaces attribute-usage lists in the given order" do
       patch_partner(settings: { applicant_input_page: [ { name: "case_number", required: false }, { name: "first_name", required: true } ] })
 
@@ -161,6 +195,39 @@ RSpec.describe "Admin API: editing partners", type: :request do
         expect(partner.reload.argyle_environment).to eq("production")
       end
 
+      it "allows the website, which is set per environment" do
+        patch_partner(credentials: { website: "https://prod.example.gov" })
+
+        expect(response).to have_http_status(:ok)
+        expect(json_body["credentials"]["website"]).to eq("https://prod.example.gov")
+        expect(json_body["settings"]).not_to have_key("website")
+        expect(partner.reload.website).to eq("https://prod.example.gov")
+      end
+
+      it "allows the payroll provider settings, which are set per environment" do
+        patch_partner(credentials: { pinwheel_enabled: true, pinwheel_environment: "production", percent_argyle: 50, percent_pinwheel: 50 })
+
+        expect(response).to have_http_status(:ok)
+        expect(json_body["credentials"]).to include("pinwheel_enabled" => true, "pinwheel_environment" => "production", "percent_argyle" => 50, "percent_pinwheel" => 50)
+        expect(partner.reload).to have_attributes(pinwheel_enabled: true, pinwheel_environment: "production", percent_argyle: 50, percent_pinwheel: 50)
+      end
+
+      it "refuses percentages that don't add up to 100, checked against the stored values" do
+        patch_partner(credentials: { percent_pinwheel: 50 })
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_body["errors"]).to include(a_hash_including("path" => "percent_argyle", "message" => a_string_including("add up to 100")))
+        expect(partner.reload.percent_pinwheel).to eq(0)
+      end
+
+      it "refuses disabling every provider" do
+        patch_partner(credentials: { argyle_enabled: false })
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_body["errors"]).to include(a_hash_including("path" => "argyle_enabled"))
+        expect(partner.reload.argyle_enabled).to be(true)
+      end
+
       it "logs the refusal" do
         allow(Rails.logger).to receive(:info).and_call_original
 
@@ -213,6 +280,26 @@ RSpec.describe "Admin API: editing partners", type: :request do
       expect(config.value).to eq("rotated")
       expect(config.is_encrypted).to be(true)
       expect(config[:value]).not_to eq("rotated")
+    end
+
+    it "moves the version token when a transmission config value changes" do
+      before = admin_version("admin_spec")
+
+      Timecop.travel(1.second.from_now) { put_methods(methods_with(password: "$ENCRYPTED", url: "sftp-moved.example.org")) }
+
+      expect(response).to have_http_status(:ok)
+      expect(admin_version("admin_spec")).to be > before
+    end
+
+    it "moves the version token when only a config key is removed from a kept method" do
+      put_methods(methods_with(password: "$ENCRYPTED").map { |m| m.merge(configs: m[:configs] + [ { key: "port", value: "2222", encrypted: false } ]) })
+      before = admin_version("admin_spec")
+
+      Timecop.travel(1.second.from_now) { put_methods(methods_with(password: "$ENCRYPTED")) }
+
+      expect(response).to have_http_status(:ok)
+      expect(stored_secret("admin_spec", "sftp", "port")).to be_nil
+      expect(admin_version("admin_spec")).to be > before
     end
 
     it "adds and removes methods" do

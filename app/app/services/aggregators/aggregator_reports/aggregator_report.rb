@@ -2,6 +2,12 @@
 module Aggregators::AggregatorReports
   class AggregatorReport
     include Cbv::MonthlySummaryHelper
+    include ActiveModel::Validations
+    include ActiveModel::Validations::Callbacks
+    include Warnable
+
+    class NoValidAccountsError < StandardError; end
+    class PaystubLimitExceededError < StandardError; end
 
     attr_accessor :fetched_days
     attr_reader :payroll_accounts, :identities, :incomes, :employments, :gigs, :paystubs
@@ -28,7 +34,34 @@ module Aggregators::AggregatorReports
 
     def fetch
       return false unless is_ready_to_fetch?
-      fetch_report_data
+      report_data_fetched = fetch_report_data
+      log_warnings if has_warnings?
+      report_data_fetched
+    end
+
+    def log_warnings
+      NewRelic::EventLogger.track(unexpected_hours_event_name, {
+        time: Time.current.to_i,
+        cbv_flow_id: payroll_accounts.first&.cbv_flow_id,
+        client_agency_id: payroll_accounts.first&.cbv_flow&.client_agency_id,
+        warnings: warnings.full_messages.join(", "),
+        provider: provider
+      })
+    end
+
+    def unexpected_hours_event_name
+      case provider
+      when :argyle
+        TrackEvent::ArgyleDataUnexpectedHours
+      when :pinwheel
+        TrackEvent::PinwheelDataUnexpectedHours
+      else
+        raise NotImplementedError, "Subclasses must implement event name"
+      end
+    end
+
+    def provider
+      raise NotImplementedError, "Subclasses must implement #provider"
     end
 
     def is_ready_to_fetch?
@@ -57,14 +90,21 @@ module Aggregators::AggregatorReports
     end
 
     def build_account_report(account_id)
+      payroll_account = @payroll_accounts.find { |pa| pa.aggregator_account_id == account_id }
+      assumes_one_to_one = payroll_account&.one_to_one_employment_mapping?
+
       account_employment = pick_employment(@employments, @paystubs, account_id)
-      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id)
+      employment_filter = employment_filter_for(account_id, account_employment&.employment_matching_id, assumes_one_to_one)
 
       # Note that, once we filter by employment match, we do not yet have a good solution for displaying multiple
       # incomes or identities at this time. We just take the first.
       filtered_paystubs = @paystubs.filter(&employment_filter)
 
-      null_employment_paystubs = @paystubs.select(&null_employment_filter)
+      # Accounts from a provider that maps one account to one employment (Pinwheel)
+      # never carry an employment ID, so a blank one there is expected, not a data problem.
+      null_employment_paystubs = @paystubs
+        .select(&null_employment_filter)
+        .reject { |paystub| one_to_one_account_ids.include?(paystub.account_id) }
       notify_flagged_paystubs(null_employment_paystubs)
 
       AccountReport.new(
@@ -79,8 +119,8 @@ module Aggregators::AggregatorReports
     def notify_flagged_paystubs(paystubs_to_report)
       paystubs_to_report.each do |paystub|
         event_logger.track(TrackEvent::ApplicantPaystubHasNullEmploymentID, nil,
-          time: Time.now.to_i,
-          paystub_id: paystub&.id
+         time: Time.now.to_i,
+         paystub_id: paystub&.id
         )
       end
     end
@@ -195,34 +235,34 @@ module Aggregators::AggregatorReports
 
       @payroll_accounts
         .each_with_object({}) do |payroll_account, hash|
-          account_id = payroll_account.aggregator_account_id
-          account_report = find_account_report(account_id)
-          paystubs = account_report.paystubs
-          gigs = account_report.gigs
-          extracted_dates = extract_dates(paystubs, gigs)
-          months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
+        account_id = payroll_account.aggregator_account_id
+        account_report = find_account_report(account_id)
+        paystubs = account_report.paystubs
+        gigs = account_report.gigs
+        extracted_dates = extract_dates(paystubs, gigs)
+        months = include_empty_months ? contiguous_months(extracted_dates) : unique_months(extracted_dates)
 
-          # Group paystubs and gigs by month
-          hash[account_id] ||= months.each_with_object({}) do |month, result|
-            month_string = month.strftime("%Y-%m")
-            month_beginning = month.beginning_of_month
-            month_end = month.end_of_month
+        # Group paystubs and gigs by month
+        hash[account_id] ||= months.each_with_object({}) do |month, result|
+          month_string = month.strftime("%Y-%m")
+          month_beginning = month.beginning_of_month
+          month_end = month.end_of_month
 
-            paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
-            gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
-            extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
+          paystubs_in_month = paystubs.select { |paystub| parse_date_safely(paystub.pay_date)&.between?(month_beginning, month_end) }
+          gigs_in_month = gigs.select { |gig| parse_date_safely(gig.end_date)&.between?(month_beginning, month_end) }
+          extracted_dates_in_month = extract_dates(paystubs_in_month, gigs_in_month)
 
-            result[month_string] = {
-              paystubs: paystubs_in_month,
-              gigs: gigs_in_month,
-              accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
-              total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
-              total_w2_hours: paystubs_in_month.sum { | paystub | paystub.hours.to_f },
-              total_mileage: total_miles(gigs_in_month),
-              partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
-            }
-          end
+          result[month_string] = {
+            paystubs: paystubs_in_month,
+            gigs: gigs_in_month,
+            accrued_gross_earnings: paystubs_in_month.sum { |paystub| paystub.gross_pay_amount || 0 },
+            total_gig_hours: gigs_in_month.sum { |gig| gig.hours || 0 },
+            total_w2_hours: paystubs_in_month.sum { | paystub | paystub.hours.to_f },
+            total_mileage: total_miles(gigs_in_month),
+            partial_month_range: partial_month_details(month, extracted_dates_in_month, from_date, to_date)
+          }
         end
+      end
     end
 
     def total_miles(gigs)
@@ -271,6 +311,46 @@ module Aggregators::AggregatorReports
       Argyle::BasePayRateConsistencyChecker.new(income: @incomes.first, paystubs: paystubs_in_range).match?
     end
 
+    def max_paystubs_per_account
+      Rails.application.config.max_paystubs_per_account
+    end
+
+    def valid_hours_value?(hours)
+      hours.blank? || (-10_000..10_000).cover?(Float(hours, exception: false))
+    end
+
+    # argyle_service may be called later in the flow to get full SSN, which is populated late.
+    # this needs to be here or that call will crash.
+    # TODO: refactor so this report class doesn't know about argyle or pinwheel at all
+    def argyle_service
+      nil
+    end
+
+    # pinwheel doesn't have full SSN, it is always last 4 only
+    def full_ssn_available_for?(account_id)
+      @payroll_accounts.find { |pa| pa.aggregator_account_id == account_id }.is_a?(PayrollAccount::Argyle)
+    end
+
+    def check_paystub_volume(paystub_count, payroll_account)
+      max_paystubs = max_paystubs_per_account
+      return if max_paystubs.nil? || max_paystubs <= 0
+      return if paystub_count < max_paystubs
+
+      error = PaystubLimitExceededError.new(
+        "Retrieved #{paystub_count} paystubs for account " \
+        "#{payroll_account.aggregator_account_id}, reaching the max of #{max_paystubs} " \
+        "(#{@fetched_days} lookback days)"
+      )
+      Rails.logger.error(error.message)
+      NewRelic::Agent.notice_error(error, custom_params: {
+        cbv_flow_id: payroll_account&.cbv_flow_id,
+        aggregator_account_id: payroll_account.aggregator_account_id,
+        paystub_count: paystub_count,
+        max_paystubs: max_paystubs,
+        lookback_days: @fetched_days
+      })
+    end
+
     private
 
     def account_report_cache
@@ -281,11 +361,20 @@ module Aggregators::AggregatorReports
       @account_report_cache = nil
     end
 
-    def employment_filter_for(account_id, employment_matching_id)
-      # Create a filter that filters any entities that don't match the account id and the employment id.
-      lambda do |item|
-        item.account_id == account_id && item.employment_id == employment_matching_id
+    def employment_filter_for(account_id, employment_matching_id, assumes_account_only_maps_to_one_employment)
+      if assumes_account_only_maps_to_one_employment
+        lambda do |item|
+          item.account_id == account_id
+        end
+      else
+        lambda do |item|
+          item.account_id == account_id && item.employment_id == employment_matching_id
+        end
       end
+    end
+
+    def one_to_one_account_ids
+      @payroll_accounts.select(&:one_to_one_employment_mapping?).map(&:aggregator_account_id)
     end
 
     # TODO: Tech Debt - this should migrate to the forthcoming Data Quality Service.
@@ -325,6 +414,7 @@ module Aggregators::AggregatorReports
 
     def full_ssn_fetcher_for(current_agency)
       return nil unless current_agency&.include_full_ssn
+      return nil unless @payroll_accounts.any? { |pa| pa.is_a?(PayrollAccount::Argyle) }
 
       Aggregators::Argyle::FullSsnFetcher.new(argyle_service: argyle_service)
     end
@@ -333,6 +423,7 @@ module Aggregators::AggregatorReports
       return nil if identity.nil?
       return identity.ssn unless current_agency&.include_full_ssn
       return identity.ssn unless fetcher.present?
+      return identity.ssn unless full_ssn_available_for?(account_id)
 
       full_ssn = fetcher.fetch(
         account_id: account_id,

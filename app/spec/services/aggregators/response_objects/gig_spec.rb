@@ -24,6 +24,28 @@ RSpec.describe Aggregators::ResponseObjects::Gig do
         gig_status: nil
       )
     end
+
+    it 'creates a Gig from a shift with no earnings' do
+      gig = described_class.from_pinwheel(gig_data.merge("earnings" => []))
+
+      expect(gig).to have_attributes(hours: nil, compensation_category: nil, compensation_amount: 0)
+    end
+
+    it 'creates a Gig from a shift with no earnings key' do
+      gig = described_class.from_pinwheel(gig_data.except("earnings"))
+
+      expect(gig).to have_attributes(hours: nil, compensation_category: nil, compensation_amount: 0)
+    end
+
+    it 'counts an earning with no amount as zero' do
+      earnings = [
+        { "category" => "hourly", "name" => "Shift", "hours" => 2, "amount" => 1500 },
+        { "category" => "tips", "name" => "Tips" }
+      ]
+      gig = described_class.from_pinwheel(gig_data.merge("earnings" => earnings))
+
+      expect(gig).to have_attributes(hours: 2.0, compensation_category: "hourly", compensation_amount: 1500)
+    end
   end
 
   describe '.from_argyle' do

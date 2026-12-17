@@ -131,7 +131,7 @@ class CbvFlowToJson
       employer_information: {
         employer_name: employment&.employer_name,
         employer_phone: employment&.employer_phone_number,
-        employer_address: nil
+        employer_address: employer_address_for(employment)
       },
       employment_status: employment&.status&.upcase,
       employment_start_date: employment&.start_date,
@@ -164,9 +164,23 @@ class CbvFlowToJson
     record
   end
 
+  def employer_address_for(employment)
+    address = employment&.employer_address
+    return nil unless address.is_a?(String)
+
+    # drop empty parts, e.g. Argyle's "123 Main St, , " when city/state are missing
+    address.split(",").map(&:squish).reject(&:empty?).join(", ").presence
+  rescue StandardError => e
+    NewRelic::Agent.notice_error(e, custom_params: { cbv_flow_id: @cbv_flow&.id, field: "employer_address" })
+    nil
+  end
+
+  # ssn on identity is always masked, so don't go get the full one unless we know the provider has it
+  # and the partner is configured to use it
   def computed_ssn(account_id, identity)
     return nil if identity.nil?
     return identity.ssn unless @current_agency&.include_full_ssn
+    return identity.ssn unless @aggregator_report.full_ssn_available_for?(account_id)
 
     full_ssn = full_ssn_fetcher.fetch(
       account_id: account_id,
@@ -212,7 +226,7 @@ class CbvFlowToJson
         gross_earnings: cents_to_dollars(month_data[:accrued_gross_earnings]),
         mileage_expenses: [
           {
-            miles: month_data[:total_mileage],
+            miles: mileage_miles(month_data),
             rate: mileage_rate_dollars(month_date, month_data)
           }
         ]
@@ -279,6 +293,13 @@ class CbvFlowToJson
         type: DEDUCTION_TYPE_MAP[deduction.try(:tax)] || "UNKNOWN"
       }
     end
+  end
+
+  # `null` if no value is provided
+  def mileage_miles(month_data)
+    return nil if Array(month_data[:gigs]).none? { |gig| gig.mileage.present? }
+
+    month_data[:total_mileage]
   end
 
   def mileage_rate_dollars(month_date, month_data)

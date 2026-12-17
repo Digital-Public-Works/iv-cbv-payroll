@@ -12,6 +12,14 @@ class TransmissionCompleteWebhookJob < ApplicationJob
     raise "CbvFlowTransmission #{cbv_flow_transmission_id} not found" unless transmission
 
     cbv_flow = transmission.cbv_flow
+    # This job sends the webhook *about* another (completed) transmission, so its
+    # details are labelled "completed_" to avoid reading as the one that failed.
+    tag_newrelic_partner(
+      cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      completed_cbv_flow_transmission_id: transmission.id,
+      completed_transmission_method: transmission.method_type
+    )
     current_agency = agency_config[cbv_flow.client_agency_id]
     raise "Client agency #{cbv_flow.client_agency_id} not found for CbvFlow #{cbv_flow.id}" unless current_agency
 
@@ -20,7 +28,7 @@ class TransmissionCompleteWebhookJob < ApplicationJob
     webhook_config = Transmitters::WebhookTransmitter.events_contract_config(current_agency)
     return unless webhook_config
 
-    Transmitters::WebhookTransmitter.post_event(
+    result = Transmitters::WebhookTransmitter.post_event(
       webhook_config,
       event_type: Transmitters::WebhookTransmitter::TRANSMISSION_COMPLETE,
       confirmation_code: cbv_flow.confirmation_code,
@@ -31,6 +39,11 @@ class TransmissionCompleteWebhookJob < ApplicationJob
         completed_at: transmission.succeeded_at.utc.iso8601
       }
     )
+
+    # only track this if the post was successful and the receiver accepted it
+    track_webhook_event_triggered(cbv_flow, transmission, webhook_config)
+
+    result
   end
 
   def agency_config
@@ -38,6 +51,24 @@ class TransmissionCompleteWebhookJob < ApplicationJob
   end
 
   private
+
+  def track_webhook_event_triggered(cbv_flow, transmission, webhook_config)
+    event_logger.track(TrackEvent::WebhookEventTriggered, nil, {
+      time: Time.current.to_i,
+      client_agency_id: cbv_flow.client_agency_id,
+      cbv_applicant_id: cbv_flow.cbv_applicant_id,
+      cbv_flow_id: cbv_flow.id,
+      completed_cbv_flow_transmission_id: transmission.id,
+      seconds_since_shared: cbv_flow.consented_to_authorized_use_at &&
+        (Time.current - cbv_flow.consented_to_authorized_use_at).to_i,
+      device_id: cbv_flow.device_id,
+      invitation_id: cbv_flow.cbv_flow_invitation_id
+    }.merge(
+      Transmitters::WebhookTransmitter.tracking_attributes(
+        webhook_config, Transmitters::WebhookTransmitter::TRANSMISSION_COMPLETE
+      )
+    ))
+  end
 
   # Must match ReportSubmission's report_metadata.filenames[method]; keep in
   # step with CbvFlowToJson#build_filenames.

@@ -437,6 +437,7 @@ RSpec.describe Cbv::EntriesController do
           "InvitationLimitReached",
           {
             invitation_id: invitation.id,
+            client_agency_id: invitation.client_agency_id,
             cbv_flow_count: 100
           }
         )
@@ -468,6 +469,7 @@ RSpec.describe Cbv::EntriesController do
           "InvitationLimitReached",
           {
             invitation_id: invitation.id,
+            client_agency_id: invitation.client_agency_id,
             cbv_flow_count: 105
           }
         )

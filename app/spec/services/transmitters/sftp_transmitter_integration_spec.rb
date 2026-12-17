@@ -41,7 +41,7 @@ RSpec.describe Transmitters::SftpTransmitter, :integration do
   end
 
   before do
-    allow(mock_client_agency).to receive_messages(id: "pa_dhs", logo_path: "pa_compass_logo.svg", report_customization_show_earnings_list: true, timezone: "America/New_York", include_paystubs: false)
+    allow(mock_client_agency).to receive_messages(id: "pa_dhs", logo_path: "pa_compass_logo.svg", report_customization_show_earnings_list: true, timezone: "America/New_York", include_paystubs: false,  argyle_environment: "sandbox", pinwheel_environment: "sandbox")
 
     stub_pdf_generation(label: "SftpTransmitter integration test")
 
@@ -121,7 +121,7 @@ RSpec.describe Transmitters::SftpTransmitter, :integration do
     before do
       # Clear any PDFs left by prior runs so file-existence checks are unambiguous.
       Dir.glob(sftp_mount_root.join("**/*.pdf")).each { |f| FileUtils.rm_f(f) }
-      allow(mock_client_agency).to receive_messages(include_paystubs: true, argyle_environment: "mock")
+      allow(mock_client_agency).to receive_messages(include_paystubs: true,  argyle_environment: "sandbox", pinwheel_environment: "sandbox")
       allow_any_instance_of(Aggregators::PaystubsPdfService).to receive(:generate)
         .and_return(Aggregators::PaystubsPdfService::Result.new(
           content: paystubs_pdf_bytes,
