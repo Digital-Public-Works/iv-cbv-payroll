@@ -554,6 +554,24 @@ RSpec.describe Cbv::SubmitsController do
           expect(pdf_text).to include("$23.16 Hourly")
           expect(pdf_text).not_to include("Nil")
         end
+
+        context "when the paystubs job failed" do
+          # A usable account can still lack paystubs (e.g. Pinwheel with only
+          # employment and identity), which leaves the employer's paystubs nil.
+          before do
+            allow_any_instance_of(PayrollAccount::Argyle).to receive(:job_succeeded?).and_call_original
+            allow_any_instance_of(PayrollAccount::Argyle).to receive(:job_succeeded?).with("paystubs").and_return(false)
+          end
+
+          it "still renders the report, without paystub details" do
+            get :show, format: :pdf
+            pdf_text = extract_pdf_text(response)
+
+            expect(response).to be_successful
+            expect(pdf_text).to include("Employer 1")
+            expect(pdf_text).not_to include("Gross pay YTD")
+          end
+        end
       end
 
       context "for Kim (a w2 worker with two w2s)" do
