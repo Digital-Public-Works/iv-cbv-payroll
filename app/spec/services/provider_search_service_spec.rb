@@ -148,6 +148,144 @@ RSpec.describe ProviderSearchService, type: :service do
       end
     end
 
+    describe "gig platforms prefer Argyle" do
+      let(:uber_pinwheel_id) { "91063607-2b4a-4c8e-8045-a543f01b8b09" }
+      let(:argyle_results) { [ { id: "item_000041078", name: "Uber Driver", kind: "gig", logo_url: nil, mapping_status: "verified" } ] }
+
+      before do
+        stub_request(:get, /#{Aggregators::Sdk::ArgyleService::EMPLOYER_SEARCH_ENDPOINT}/)
+          .to_return(status: 200, body: { results: argyle_results }.to_json, headers: { content_type: "application/json;charset=UTF-8" })
+        stub_request(:get, /#{Aggregators::Sdk::PinwheelService::ITEMS_ENDPOINT}/)
+          .to_return(
+            status: 200,
+            body: {
+              data: [
+                { id: uber_pinwheel_id, name: "Uber (Driver)", response_type: "employer", logo_url: nil },
+                { id: "pw-not-gig", name: "Clark Nuber PS", response_type: "employer", logo_url: nil }
+              ]
+            }.to_json,
+            headers: { content_type: "application/json;charset=UTF-8" }
+          )
+      end
+
+      it "hides the Pinwheel listing when Argyle has the same gig platform" do
+        results = service.search("uber")
+
+        expect(results.map { |r| [ r.provider_name, r.name ] }).to contain_exactly(
+          [ :argyle, "Uber Driver" ],
+          [ :pinwheel, "Clark Nuber PS" ]
+        )
+      end
+
+      context "when both providers name the gig platform identically" do
+        let(:argyle_results) { [ { id: "item_000038249", name: "TaskRabbit", kind: "gig", logo_url: nil, mapping_status: "verified" } ] }
+
+        before do
+          stub_request(:get, /#{Aggregators::Sdk::PinwheelService::ITEMS_ENDPOINT}/)
+            .to_return(
+              status: 200,
+              body: { data: [ { id: "adde7178-43cd-4cc6-8857-65dfc54a77e8", name: "TaskRabbit", response_type: "employer", logo_url: nil } ] }.to_json,
+              headers: { content_type: "application/json;charset=UTF-8" }
+            )
+        end
+
+        it "shows Argyle but still reports that both providers have it" do
+          results = service.search("taskrabbit")
+
+          expect(results.length).to eq(1)
+          expect(results.first).to have_attributes(provider_name: :argyle, only_provider_available: false)
+        end
+      end
+
+      context "when the same search also has a non-gig employer in both providers" do
+        let(:argyle_results) do
+          [
+            { id: "item_000041078", name: "Uber Driver", kind: "gig", logo_url: nil, mapping_status: "verified" },
+            { id: "item_walgreens", name: "Walgreens", kind: "employer", logo_url: nil, mapping_status: "verified" }
+          ]
+        end
+
+        before do
+          stub_request(:get, /#{Aggregators::Sdk::PinwheelService::ITEMS_ENDPOINT}/)
+            .to_return(
+              status: 200,
+              body: {
+                data: [
+                  { id: uber_pinwheel_id, name: "Uber (Driver)", response_type: "employer", logo_url: nil },
+                  { id: "pw-walgreens", name: "Walgreens", response_type: "employer", logo_url: nil }
+                ]
+              }.to_json,
+              headers: { content_type: "application/json;charset=UTF-8" }
+            )
+        end
+
+        it "still applies percent_pinwheel to the non-gig employer" do
+          allow(client_agency_config).to receive(:percent_pinwheel).and_return(100)
+
+          results = service.search("u").to_h { |r| [ r.name, r.provider_name ] }
+
+          expect(results).to eq("Uber Driver" => :argyle, "Walgreens" => :pinwheel)
+        end
+
+        it "sends the non-gig employer to Argyle when percent_pinwheel is 0" do
+          allow(client_agency_config).to receive(:percent_pinwheel).and_return(0)
+
+          results = service.search("u").to_h { |r| [ r.name, r.provider_name ] }
+
+          expect(results).to eq("Uber Driver" => :argyle, "Walgreens" => :argyle)
+        end
+      end
+
+      it "hides it even when percent_pinwheel is 100" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(100)
+
+        expect(service.search("uber").map(&:name)).not_to include("Uber (Driver)")
+      end
+
+      [ 0, 50, 100 ].each do |percent|
+        context "with every listed gig platform and percent_pinwheel at #{percent}" do
+          described_class::PINWHEEL_GIG_PLATFORMS.each do |pinwheel_id, prefix|
+            context "for #{prefix} (#{pinwheel_id})" do
+              let(:argyle_results) { [ { id: "item_#{prefix}", name: "#{prefix.capitalize} Driver", kind: "gig", logo_url: nil, mapping_status: "verified" } ] }
+
+              before do
+                allow(client_agency_config).to receive(:percent_pinwheel).and_return(percent)
+                stub_request(:get, /#{Aggregators::Sdk::PinwheelService::ITEMS_ENDPOINT}/)
+                  .to_return(
+                    status: 200,
+                    body: { data: [ { id: pinwheel_id, name: "#{prefix.capitalize} Driver", response_type: "employer", logo_url: nil } ] }.to_json,
+                    headers: { content_type: "application/json;charset=UTF-8" }
+                  )
+              end
+
+              it "always goes to Argyle" do
+                # same name on both sides, so without the gig rule merge_results would coin-flip
+                results = service.search(prefix)
+
+                expect(results.map(&:provider_name)).to eq([ :argyle ])
+              end
+            end
+          end
+        end
+      end
+
+      context "when Argyle doesn't return the gig platform" do
+        let(:argyle_results) { [ { id: "item_1", name: "Walgreens", kind: "employer", logo_url: nil, mapping_status: "verified" } ] }
+
+        it "keeps the Pinwheel listing" do
+          expect(service.search("uber").map(&:name)).to include("Uber (Driver)")
+        end
+      end
+
+      context "when Argyle is not enabled" do
+        let(:providers) { %i[pinwheel] }
+
+        it "keeps the Pinwheel listing" do
+          expect(service.search("uber").map(&:name)).to include("Uber (Driver)")
+        end
+      end
+    end
+
     context "when only argyle is enabled in partner config" do
       let(:client_agency_config) { instance_double(ClientAgencyConfig::ClientAgency, argyle_enabled: true, pinwheel_enabled: false, argyle_environment: "sandbox", pinwheel_environment: "sandbox", supported_providers: [ :argyle ], percent_pinwheel: 0, percent_argyle: 100) }
 
@@ -245,6 +383,67 @@ RSpec.describe ProviderSearchService, type: :service do
         results = service.top_aggregator_options("payroll")
         adp = results.find { |r| r.name == adp_name }
         expect(adp.provider_name).to eq(:pinwheel) if adp
+      end
+    end
+
+    describe "popular payroll providers (not gig)" do
+      it "has no gig platforms among the tiles" do
+        pinwheel_ids = described_class::TOP_PROVIDERS.map { |p| p[:provider_ids][:pinwheel] }
+
+        expect(pinwheel_ids & described_class::PINWHEEL_GIG_PLATFORMS.keys).to be_empty
+      end
+
+      it "sends every two-provider tile to Pinwheel when percent_pinwheel is 100" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(100)
+
+        results = service.top_aggregator_options("payroll")
+
+        expect(results.length).to eq(12)
+        expect(results.map(&:provider_name).uniq).to eq([ :pinwheel ])
+      end
+
+      it "sends every two-provider tile to Argyle when percent_pinwheel is 0" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(0)
+
+        expect(service.top_aggregator_options("payroll").map(&:provider_name).uniq).to eq([ :argyle ])
+      end
+
+      it "coin-flips each tile against percent_pinwheel" do
+        allow(client_agency_config).to receive(:percent_pinwheel).and_return(30)
+        allow(Aggregators::ResponseObjects::SearchResult).to receive(:rand).with(1..100).and_return(30, 31)
+
+        providers = service.top_aggregator_options("payroll").map(&:provider_name)
+
+        expect(providers.first(2)).to eq([ :pinwheel, :argyle ])
+      end
+    end
+
+    describe "popular employers (gig platforms)" do
+      [ 0, 50, 100 ].each do |percent|
+        it "uses Argyle for every tile when percent_pinwheel is #{percent}" do
+          allow(client_agency_config).to receive(:percent_pinwheel).and_return(percent)
+
+          results = service.top_aggregator_options("employer")
+
+          expect(results.length).to eq(described_class::TOP_EMPLOYERS.length)
+          expect(results.map(&:provider_name).uniq).to eq([ :argyle ])
+        end
+      end
+
+      it "lists every tile's Pinwheel ID as a gig platform" do
+        pinwheel_ids = described_class::TOP_EMPLOYERS.map { |p| p[:provider_ids][:pinwheel] }
+
+        expect(pinwheel_ids - described_class::PINWHEEL_GIG_PLATFORMS.keys).to be_empty
+      end
+
+      context "when only pinwheel is enabled" do
+        let(:providers) { %i[pinwheel] }
+
+        it "falls back to Pinwheel" do
+          results = service.top_aggregator_options("employer")
+
+          expect(results.map(&:provider_name).uniq).to eq([ :pinwheel ])
+        end
       end
     end
 
