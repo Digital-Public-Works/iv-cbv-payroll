@@ -44,6 +44,39 @@ RSpec.describe TransmissionCompleteWebhookJob, type: :job do
       .to_return(status: 200, body: '{"status": "ok"}')
   end
 
+  describe "WebhookEventTriggered event" do
+    let(:fake_event_logger) { instance_double(GenericEventTracker, track: nil) }
+
+    before do
+      allow_any_instance_of(described_class).to receive(:event_logger).and_return(fake_event_logger)
+    end
+
+    it "is tracked with the event type and the delivery it announced" do
+      described_class.new.perform(transmission.id)
+
+      expect(fake_event_logger).to have_received(:track).with(
+        "WebhookEventTriggered",
+        nil,
+        hash_including(
+          cbv_flow_id: cbv_flow.id,
+          completed_cbv_flow_transmission_id: transmission.id,
+          seconds_since_shared: kind_of(Integer),
+          webhook_event_type: "TransmissionComplete",
+          webhook_contract_version: "2"
+        )
+      ).once
+      expect(fake_event_logger).to have_received(:track)
+        .with("WebhookEventTriggered", nil, hash_excluding(:cbv_flow_transmission_id, :transmission_method, :completed_transmission_method))
+    end
+
+    it "is not tracked when the partner rejects the event" do
+      stub_request(:post, webhook_url).to_return(status: 500, body: "nope")
+
+      expect { described_class.new.perform(transmission.id) }.to raise_error(RuntimeError)
+      expect(fake_event_logger).not_to have_received(:track)
+    end
+  end
+
   it "posts a signed TransmissionComplete event to the partner's configured webhook" do
     described_class.new.perform(transmission.id)
 
@@ -117,6 +150,19 @@ RSpec.describe TransmissionCompleteWebhookJob, type: :job do
     described_class.new.perform(transmission.id)
 
     expect(a_request(:post, webhook_url)).not_to have_been_made
+  end
+
+  it "tags New Relic with the partner and the completed transmission it is announcing" do
+    allow(NewRelic::Agent).to receive(:add_custom_attributes)
+
+    described_class.new.perform(transmission.id)
+
+    expect(NewRelic::Agent).to have_received(:add_custom_attributes).with({
+      client_agency_id: cbv_flow.client_agency_id,
+      cbv_flow_id: cbv_flow.id,
+      completed_cbv_flow_transmission_id: transmission.id,
+      completed_transmission_method: "sftp"
+    })
   end
 
   it "raises on a non-success response so Shoryuken can retry" do

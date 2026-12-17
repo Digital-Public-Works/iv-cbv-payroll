@@ -2,6 +2,7 @@ class Cbv::EmployerSearchesController < Cbv::BaseController
   before_action :check_webhooks_initialization_in_development
   after_action :track_accessed_search_event, only: :show
   after_action :track_applicant_searched_event, only: :show
+  after_action :track_employer_search_difference_event, only: :show
   after_action :track_unemployment_search_event, only: :show
 
   def show
@@ -32,7 +33,22 @@ class Cbv::EmployerSearchesController < Cbv::BaseController
   end
 
   def provider_search(query = "")
-    ProviderSearchService.new(@cbv_flow.client_agency_id).search(query)
+    @search_service = ProviderSearchService.new(@cbv_flow.client_agency_id)
+    @search_service.search(query)
+  end
+
+  def track_employer_search_difference_event
+    return if @query.blank? || @search_service.nil? || @search_service.search_metrics.blank?
+
+    event_logger.track(TrackEvent::EmployerSearchDifference, request, {
+      time: Time.now.to_i,
+      cbv_applicant_id: @cbv_flow.cbv_applicant_id,
+      cbv_flow_id: @cbv_flow.id,
+      client_agency_id: current_agency&.id,
+      device_id: @cbv_flow.device_id,
+      invitation_id: @cbv_flow.cbv_flow_invitation_id,
+      query: @query.to_s.downcase
+    }.merge(@search_service.search_metrics))
   end
 
   def search_params

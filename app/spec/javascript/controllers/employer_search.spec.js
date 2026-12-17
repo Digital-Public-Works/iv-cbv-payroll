@@ -19,6 +19,7 @@ describe("EmployerSearchController", () => {
   beforeEach(() => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     document.body.appendChild(stimulusElement)
 
     vi.spyOn(stimulusElement, "addEventListener")
@@ -72,10 +73,12 @@ describe("EmployerSearchController with pinwheel", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "pinwheel")
     document.body.appendChild(stimulusElement)
@@ -115,10 +118,12 @@ describe("EmployerSearchController with argyle", () => {
   beforeEach(async () => {
     stimulusElement = document.createElement("button")
     stimulusElement.setAttribute("data-controller", "cbv-employer-search")
+    stimulusElement.setAttribute("data-cbv-employer-search-supported-providers-value", '["argyle", "pinwheel"]')
     stimulusElement.setAttribute("data-action", "cbv-employer-search#select")
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "argyle")
     document.body.appendChild(stimulusElement)
@@ -723,6 +728,7 @@ describe("EmployerSearchController modal focus restoration", () => {
     stimulusElement.setAttribute("data-response-type", "employer")
     stimulusElement.setAttribute("data-id", "uuid")
     stimulusElement.setAttribute("data-is-default-option", false)
+    stimulusElement.setAttribute("data-only-provider-available", true)
     stimulusElement.setAttribute("data-name", "test-name")
     stimulusElement.setAttribute("data-provider-name", "argyle")
     controllerElement.appendChild(stimulusElement)
@@ -763,5 +769,52 @@ describe("EmployerSearchController modal focus restoration", () => {
     await triggers.triggerClose()
 
     expect(document.activeElement).toBe(pageHeading)
+  })
+})
+
+// After the payroll modal succeeds, the hidden form is submitted natively (a
+// full page load, skipping Turbo), so it has to carry the page's flow as a
+// field for the server to check (CbvFlowTabBinding).
+describe("EmployerSearchController onSuccess", () => {
+  let element
+  let form
+
+  beforeEach(async () => {
+    const meta = document.createElement("meta")
+    meta.name = "cbv-flow-id"
+    meta.content = "9"
+    document.head.appendChild(meta)
+
+    element = document.createElement("div")
+    element.setAttribute("data-controller", "cbv-employer-search")
+    element.innerHTML = `
+      <form data-cbv-employer-search-target="form" action="/cbv/synchronizations" method="get">
+        <input type="hidden" name="user[account_id]" data-cbv-employer-search-target="userAccountId">
+      </form>
+    `
+    document.body.appendChild(element)
+    window.Stimulus.register("cbv-employer-search", EmployerSearchController)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    form = element.querySelector("form")
+    form.submit = vi.fn()
+  })
+
+  afterEach(() => {
+    document.head.querySelector('meta[name="cbv-flow-id"]')?.remove()
+    document.body.innerHTML = ""
+  })
+
+  it("submits the account with the page's flow", () => {
+    const controller = window.Stimulus.getControllerForElementAndIdentifier(
+      element,
+      "cbv-employer-search"
+    )
+
+    controller.onSuccess("account-123")
+
+    expect(form.submit).toHaveBeenCalledTimes(1)
+    expect(form.querySelector('input[name="user[account_id]"]').value).toBe("account-123")
+    expect(form.querySelector('input[name="cbv_flow_tab_id"]').value).toBe("9")
   })
 })

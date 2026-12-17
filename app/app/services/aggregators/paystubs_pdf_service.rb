@@ -17,9 +17,10 @@ module Aggregators
 
     class NoPaystubsError < StandardError; end
 
-    def initialize(cbv_flow:, argyle_service:, current_agency: nil, aggregator_report: nil)
+    def initialize(cbv_flow:, argyle_service: nil, pinwheel_service: nil, current_agency: nil, aggregator_report: nil)
       @cbv_flow = cbv_flow
       @argyle_service = argyle_service
+      @pinwheel_service = pinwheel_service
       @current_agency = current_agency
       @aggregator_report = aggregator_report
     end
@@ -61,8 +62,8 @@ module Aggregators
       @current_agency.present? && @aggregator_report.present?
     end
 
-    def accounts_for_service
-      @cbv_flow.payroll_accounts.pluck(:aggregator_account_id).compact
+    def accounts_for_service(type)
+      @cbv_flow.payroll_accounts.where(type: type.sti_name).pluck(:aggregator_account_id).compact.uniq
     end
 
     # The report's own window when we have a report, otherwise the widest window
@@ -83,25 +84,53 @@ module Aggregators
 
     def collect_document_refs
       refs = []
-      from_available_date, to_available_date = document_window
+      from_date, to_date = document_window
 
-      accounts_for_service.each do |account_id|
-        @argyle_service.fetch_payroll_documents_api(
-          account: account_id,
-          from_available_date: from_available_date,
-          to_available_date: to_available_date
-        )["results"]
-          .select { |d| d["document_type"] == SUPPORTED_DOCUMENT_TYPE && d["file_url"].present? }
-          .each do |doc|
-            refs << {
-              document_id: doc["id"],
-              file_url: doc["file_url"],
-              available_date: doc["available_date"],
-              account_id: account_id
-            }
-          end
+      if @argyle_service.present?
+        accounts_for_service(PayrollAccount::Argyle).each do |account_id|
+          @argyle_service.fetch_payroll_documents_api(
+            account: account_id,
+            from_available_date: from_date,
+            to_available_date: to_date
+          )["results"]
+            .select { |d| d["document_type"] == SUPPORTED_DOCUMENT_TYPE && d["file_url"].present? }
+            .each do |doc|
+              refs << {
+                provider: :argyle,
+                document_id: doc["id"],
+                file_url: doc["file_url"],
+                available_date: doc["available_date"],
+                account_id: account_id
+              }
+            end
+        end
       end
 
+      if @pinwheel_service.present?
+        accounts_for_service(PayrollAccount::Pinwheel).each do |account_id|
+          @pinwheel_service.fetch_paystubs_api(
+            account_id: account_id,
+            from_pay_date: from_date,
+            to_pay_date: to_date
+          )["data"]
+            .select { |ps| ps["document"]&.[]("download_url").present? }
+            .each do |ps|
+              doc = ps["document"]
+              refs << {
+                provider: :pinwheel,
+                document_id: doc["id"],
+                file_url: doc["download_url"],
+                available_date: ps["pay_date"],
+                account_id: account_id
+              }
+            end
+        end
+      end
+
+      sort_refs(refs)
+    end
+
+    def sort_refs(refs)
       refs.group_by { |r| r[:account_id] }
           .transform_values { |group|
             group.sort_by { |r| r[:available_date].present? ? Time.parse(r[:available_date]) : Time.at(0) }
@@ -125,7 +154,8 @@ module Aggregators
     end
 
     def fetch_single(ref)
-      bytes, content_type = @argyle_service.fetch_payroll_document_file(file_url: ref[:file_url])
+      service = ref[:provider] == :pinwheel ? @pinwheel_service : @argyle_service
+      bytes, content_type = service.fetch_payroll_document_file(file_url: ref[:file_url])
       { bytes: bytes, content_type: content_type.to_s }
     end
 

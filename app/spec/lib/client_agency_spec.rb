@@ -9,7 +9,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_missing_id',
             name: 'Foo Agency Name',
             timezone: 'America/Los_Angeles',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 90,
             pay_income_days_gig: 182
           )
@@ -31,7 +31,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_missing_name',
             name: 'placeholder',
             timezone: 'America/Los_Angeles',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 90,
             pay_income_days_gig: 182
           )
@@ -53,7 +53,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_missing_tz',
             name: 'foo',
             timezone: 'placeholder',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 90,
             pay_income_days_gig: 182
           )
@@ -75,7 +75,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_bad_w2',
             name: 'foo',
             timezone: 'America/Los_Angeles',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 0,
             pay_income_days_gig: 182
           )
@@ -96,7 +96,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_bad_gig',
             name: 'foo',
             timezone: 'America/Los_Angeles',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 90,
             pay_income_days_gig: 0
           )
@@ -117,7 +117,7 @@ RSpec.describe ClientAgency do
             partner_id: 'test_no_tm',
             name: 'foo',
             timezone: 'America/Los_Angeles',
-            argyle_environment: 'foo',
+            argyle_environment: 'sandbox',
             pay_income_days_w2: 90,
             pay_income_days_gig: 182,
             partner_identifier_name: 'case_number'

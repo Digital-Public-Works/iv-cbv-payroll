@@ -161,6 +161,39 @@ RSpec.describe "Admin API: editing partners", type: :request do
         expect(partner.reload.argyle_environment).to eq("production")
       end
 
+      it "allows the website, which is set per environment" do
+        patch_partner(credentials: { website: "https://prod.example.gov" })
+
+        expect(response).to have_http_status(:ok)
+        expect(json_body["credentials"]["website"]).to eq("https://prod.example.gov")
+        expect(json_body["settings"]).not_to have_key("website")
+        expect(partner.reload.website).to eq("https://prod.example.gov")
+      end
+
+      it "allows the payroll provider settings, which are set per environment" do
+        patch_partner(credentials: { pinwheel_enabled: true, pinwheel_environment: "production", percent_argyle: 50, percent_pinwheel: 50 })
+
+        expect(response).to have_http_status(:ok)
+        expect(json_body["credentials"]).to include("pinwheel_enabled" => true, "pinwheel_environment" => "production", "percent_argyle" => 50, "percent_pinwheel" => 50)
+        expect(partner.reload).to have_attributes(pinwheel_enabled: true, pinwheel_environment: "production", percent_argyle: 50, percent_pinwheel: 50)
+      end
+
+      it "refuses percentages that don't add up to 100, checked against the stored values" do
+        patch_partner(credentials: { percent_pinwheel: 50 })
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_body["errors"]).to include(a_hash_including("path" => "percent_argyle", "message" => a_string_including("add up to 100")))
+        expect(partner.reload.percent_pinwheel).to eq(0)
+      end
+
+      it "refuses disabling every provider" do
+        patch_partner(credentials: { argyle_enabled: false })
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_body["errors"]).to include(a_hash_including("path" => "argyle_enabled"))
+        expect(partner.reload.argyle_enabled).to be(true)
+      end
+
       it "logs the refusal" do
         allow(Rails.logger).to receive(:info).and_call_original
 

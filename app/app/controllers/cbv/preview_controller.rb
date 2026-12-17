@@ -149,6 +149,7 @@ class Cbv::PreviewController < ApplicationController
     result = Aggregators::PaystubsPdfService.new(
       cbv_flow: @cbv_flow,
       argyle_service: argyle,
+      pinwheel_service: pinwheel,
       current_agency: current_agency,
       aggregator_report: @aggregator_report
     ).generate

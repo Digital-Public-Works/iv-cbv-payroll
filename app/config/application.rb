@@ -61,14 +61,12 @@ module IvCbvPayroll
     config.active_record.encryption.deterministic_key = ENV["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"]
     config.active_record.encryption.key_derivation_salt = ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"]
 
-    # This is tech debt. Supported providers is a required env variable, but should be configured elsewhere.
-    config.supported_providers = (ENV["SUPPORTED_PROVIDERS"] || "pinwheel")&.split(",")&.map(&:to_sym)
     config.cbv_session_expires_after = 30.minutes
 
     config.max_paystubs_per_account = 1000
   end
 
   def self.client_agencies
-    @client_agencies ||= ClientAgencyConfig.instance((Rails.env == "development" || Rails.env == "test"))
+    @client_agencies ||= ClientAgencyConfig.instance
   end
 end

@@ -47,7 +47,7 @@ GEM
       securerandom (>= 0.3)
       tzinfo (~> 2.0, >= 2.0.5)
       uri (>= 0.13.1)
-    addressable (2.9.2)
+    addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
     afm (1.0.0)
     ast (2.4.3)
@@ -322,11 +322,11 @@ GEM
       coderay (~> 1.1)
       method_source (~> 1.0)
       reline (>= 0.6.0)
-    public_suffix (7.0.5)
+    public_suffix (7.1.0)
     puma (7.2.3)
       nio4r (~> 2.0)
     racc (1.8.1)
-    rack (3.2.8)
+    rack (3.2.9)
     rack-mini-profiler (3.3.1)
       rack (>= 1.2.0)
     rack-protection (4.2.2)
@@ -581,7 +581,7 @@ DEPENDENCIES
   premailer-rails
   pry
   puma (~> 7.2)
-  rack (~> 3.2.7)
+  rack (~> 3.2.9)
   rack-mini-profiler
   rails-controller-testing
   rails-erd (~> 2.1)

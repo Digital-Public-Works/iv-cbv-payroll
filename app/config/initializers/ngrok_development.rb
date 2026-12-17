@@ -4,7 +4,9 @@ Rails.application.config.after_initialize do
   # Only run this when running the Rails server in development
   if Rails.env.development? && defined?(::Rails::Server)
     begin
-      tunnels_json = Net::HTTP.get(URI("http://127.0.0.1:4040/api/tunnels"))
+      # NGROK_API_URL points at an ngrok container when running in Docker
+      ngrok_api_url = ENV.fetch("NGROK_API_URL", "http://127.0.0.1:4040")
+      tunnels_json = Net::HTTP.get(URI("#{ngrok_api_url}/api/tunnels"))
       tunnels = JSON.parse(tunnels_json)["tunnels"]
       tunnel_url = tunnels.first["public_url"]
       Rails.logger.info "Found ngrok tunnel at #{tunnel_url}!"
@@ -12,13 +14,16 @@ Rails.application.config.after_initialize do
       subscription_name = ENV["USER"]
       raise "USER environment variable not specified" unless subscription_name.present?
 
-      if Rails.application.config.supported_providers.include?(:pinwheel)
+
+      all_supported_providers = ClientAgencyConfig.instance.supported_providers_all
+
+      if all_supported_providers.include?(:pinwheel)
         # Pinwheel webhooks setup
         pinwheel_webhooks = PinwheelWebhookManager.new
         pinwheel_webhooks.create_subscription_if_necessary(tunnel_url, subscription_name)
       end
 
-      if Rails.application.config.supported_providers.include?(:argyle)
+      if all_supported_providers.include?(:argyle)
         partner_ids = PartnerConfig.order(:id).select { |c| (c.argyle_environment.presence || "sandbox") == "sandbox" }.map(&:partner_id)
         agency_id = partner_ids.include?("sandbox") ? "sandbox" : partner_ids.first
 
