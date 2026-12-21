@@ -29,12 +29,33 @@ module Aggregators::FormatMethods::Argyle
     DateTime.parse(date).strftime("%Y-%m-%d")
   end
 
-  def self.format_currency(amount)
-    return unless amount
-    dollars, cents = amount.split(".").map(&:to_i)
+  CURRENCY_AMOUNT = /\A(?<sign>-?)\$?(?<number>(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)\z/
 
-    (dollars * 100) + cents
+  # return whole cents, rounding half up, or nil if it is unparseable.
+  def self.format_currency(amount)
+    cents = currency_to_cents(amount)
+    report_unreadable_amount(amount) if cents.nil? && amount.present?
+    cents
   end
+
+  def self.currency_to_cents(amount)
+    return if amount.nil?
+    return (amount.to_d * 100).round(half: :up).to_i if amount.is_a?(Numeric)
+
+    match = CURRENCY_AMOUNT.match(amount.to_s.strip)
+    return unless match
+
+    (BigDecimal("#{match[:sign]}#{match[:number].delete(",")}") * 100).round(half: :up).to_i
+  end
+
+  # Reports the amount's shape ("99.99" for digits, "a" for letters), not its value
+  def self.report_unreadable_amount(amount)
+    shape = amount.to_s.gsub(/\d/, "9").gsub(/[[:alpha:]]/, "a").truncate(30)
+    message = "Unreadable Argyle amount (shape: #{shape.inspect})"
+    Rails.logger.warn(message)
+    NewRelic::Agent.notice_error(ArgumentError.new(message))
+  end
+  private_class_method :report_unreadable_amount
 
   def self.hours_computed(response_hours, response_gross_pay_list)
     if response_hours.present? && response_hours.to_f > 0
@@ -100,10 +121,11 @@ module Aggregators::FormatMethods::Argyle
     return pay_item["rate"].to_f if pay_item["rate"].present?
 
     hours = pay_item["hours"].presence&.to_f
-    amount = pay_item["amount"].presence&.to_f
-    return nil unless hours && hours > 0 && amount
+    # Read the amount the same way the report does, so "1,234.50" isn't taken as 1.0
+    cents = currency_to_cents(pay_item["amount"])
+    return nil unless hours && hours > 0 && cents
 
-    amount / hours
+    cents / 100.0 / hours
   end
 
   def self.hours_by_earning_category(gross_pay_list)
