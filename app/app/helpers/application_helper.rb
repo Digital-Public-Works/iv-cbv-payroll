@@ -187,30 +187,30 @@ module ApplicationHelper
   def db_translation_for(agency, base_key, **options)
     return nil unless agency && partner_translations_table_exists?
 
-    partner_config = cached_partner_config(agency.id)
-    return nil unless partner_config
+    partner_config_id = agency.partner_config_id
+    return nil unless partner_config_id
 
     locale = I18n.locale.to_s
-    cache_key = PartnerTranslation.cache_key_for(partner_config.id, locale, base_key)
+    cache_key = PartnerTranslation.cache_key_for(partner_config_id, locale, base_key, version: agency.config_version)
 
     value = fetch_translation_cache(cache_key) do
       translation = PartnerTranslation.find_by(
-        partner_config: partner_config,
+        partner_config_id: partner_config_id,
         locale: locale,
         key: base_key
       )
 
-      if translation.nil? && base_key.end_with?(".#{partner_config.partner_id}")
+      if translation.nil? && base_key.end_with?(".#{agency.id}")
         translation = PartnerTranslation.find_by(
-          partner_config: partner_config,
+          partner_config_id: partner_config_id,
           locale: locale,
-          key: base_key.delete_suffix(".#{partner_config.partner_id}")
+          key: base_key.delete_suffix(".#{agency.id}")
         )
       end
 
       if translation.nil? && base_key.end_with?(".default")
         translation = PartnerTranslation.find_by(
-          partner_config: partner_config,
+          partner_config_id: partner_config_id,
           locale: locale,
           key: base_key.delete_suffix(".default")
         )
@@ -229,12 +229,6 @@ module ApplicationHelper
 
   def partner_translations_table_exists?
     @@partner_translations_table_exists ||= ActiveRecord::Base.connection.data_source_exists?(:partner_translations)
-  end
-
-  def cached_partner_config(partner_id)
-    fetch_translation_cache("partner_config/#{partner_id}") do
-      PartnerConfig.find_by(partner_id: partner_id)
-    end
   end
 
   TRANSLATION_CACHE_TTL = 10.minutes

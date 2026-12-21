@@ -249,6 +249,7 @@ RSpec.describe Aggregators::AccountReportService do
             time: anything,
             cbv_applicant_id: cbv_flow.cbv_applicant_id,
             cbv_flow_id: payroll_account.cbv_flow_id,
+            client_agency_id: cbv_flow.client_agency_id,
             device_id: cbv_flow.device_id,
             invitation_id: cbv_flow.cbv_flow_invitation_id
           }
@@ -260,6 +261,7 @@ RSpec.describe Aggregators::AccountReportService do
             time: anything,
             cbv_applicant_id: cbv_flow.cbv_applicant_id,
             cbv_flow_id: payroll_account.cbv_flow_id,
+            client_agency_id: cbv_flow.client_agency_id,
             device_id: cbv_flow.device_id,
             invitation_id: cbv_flow.cbv_flow_invitation_id,
             errors: "Identities No identities present, Employments No employments present"

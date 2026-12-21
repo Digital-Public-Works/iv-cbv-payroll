@@ -291,6 +291,65 @@ RSpec.describe CbvFlowToJson do
         end
       end
 
+      describe "employer_address" do
+        let(:pinwheel_employment) { pinwheel_report.employments.first }
+        let(:argyle_employment) { argyle_report.employments.first }
+
+        def address_for(employer_name)
+          record = payload[:employment_records].find { |r| r[:employer_information][:employer_name] == employer_name }
+          record[:employer_information][:employer_address]
+        end
+
+        it "uses the address the report shows, for each provider" do
+          pinwheel_employment.employer_address = "20429 Pinwheel Drive, New York City, NY 99999"
+          argyle_employment.employer_address = "123 Argyle St, Suite 4, Austin, TX 78701"
+
+          expect(address_for(pinwheel_employment.employer_name)).to eq("20429 Pinwheel Drive, New York City, NY 99999")
+          expect(address_for(argyle_employment.employer_name)).to eq("123 Argyle St, Suite 4, Austin, TX 78701")
+        end
+
+        it "is nil when the provider has no address" do
+          pinwheel_employment.employer_address = nil
+
+          expect(address_for(pinwheel_employment.employer_name)).to be_nil
+        end
+
+        it "is nil when the address is blank" do
+          pinwheel_employment.employer_address = "  ,  , "
+
+          expect(address_for(pinwheel_employment.employer_name)).to be_nil
+        end
+
+        it "drops empty parts left by missing city or state" do
+          argyle_employment.employer_address = "123 Argyle St, ,  "
+
+          expect(address_for(argyle_employment.employer_name)).to eq("123 Argyle St")
+        end
+
+        it "is nil, without failing the payload, when the address isn't a string" do
+          pinwheel_employment.employer_address = { "raw" => "not flattened" }
+
+          expect(address_for(pinwheel_employment.employer_name)).to be_nil
+        end
+
+        it "is nil, and still builds the rest of the record, when reading the address raises" do
+          allow(NewRelic::Agent).to receive(:notice_error)
+          bad_address = "123 Main St"
+          allow(bad_address).to receive(:split).and_raise(ArgumentError, "invalid byte sequence")
+          pinwheel_employment.employer_address = bad_address
+
+          record = payload[:employment_records].find { |r| r[:employer_information][:employer_name] == pinwheel_employment.employer_name }
+
+          expect(record[:employer_information]).to include(employer_address: nil, employer_name: pinwheel_employment.employer_name)
+          expect(record[:employment_type]).to be_present
+          expect(NewRelic::Agent).to have_received(:notice_error).with(an_instance_of(ArgumentError), custom_params: hash_including(field: "employer_address"))
+        end
+
+        it "is nil when the record has no employment" do
+          expect(subject.send(:employer_address_for, nil)).to be_nil
+        end
+      end
+
       describe "gig monthly summary mileage rate" do
         let(:gig) { Aggregators::ResponseObjects::Gig.new(mileage: 10.0) }
 

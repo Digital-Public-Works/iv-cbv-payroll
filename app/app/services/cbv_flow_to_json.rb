@@ -131,7 +131,7 @@ class CbvFlowToJson
       employer_information: {
         employer_name: employment&.employer_name,
         employer_phone: employment&.employer_phone_number,
-        employer_address: nil
+        employer_address: employer_address_for(employment)
       },
       employment_status: employment&.status&.upcase,
       employment_start_date: employment&.start_date,
@@ -162,6 +162,17 @@ class CbvFlowToJson
     end
 
     record
+  end
+
+  def employer_address_for(employment)
+    address = employment&.employer_address
+    return nil unless address.is_a?(String)
+
+    # drop empty parts, e.g. Argyle's "123 Main St, , " when city/state are missing
+    address.split(",").map(&:squish).reject(&:empty?).join(", ").presence
+  rescue StandardError => e
+    NewRelic::Agent.notice_error(e, custom_params: { cbv_flow_id: @cbv_flow&.id, field: "employer_address" })
+    nil
   end
 
   # ssn on identity is always masked, so don't go get the full one unless we know the provider has it

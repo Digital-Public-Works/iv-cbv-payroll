@@ -131,8 +131,6 @@ The CBV application serves multiple government agencies. Configure each tenant:
 | Environment Variable           | Parameter Store Key                               | Type   | Value                        |
 | ------------------------------ | ------------------------------------------------- | ------ | ---------------------------- |
 | `SANDBOX_DOMAIN_NAME`          | `/service/app-{env}/sandbox-domain-name`          | String | Domain for sandbox testing   |
-| `SANDBOX_ARGYLE_ENVIRONMENT`   | `/service/app-{env}/sandbox-argyle-environment`   | String | `sandbox` or `production`    |
-| `SANDBOX_PINWHEEL_ENVIRONMENT` | `/service/app-{env}/sandbox-pinwheel-environment` | String | `sandbox` or `production`    |
 | `AGENCY_DEFAULT_ACTIVE`        | `/service/app-{env}/agency-default-active`        | String | `false` (disable by default) |
 
 ## Configuration Process

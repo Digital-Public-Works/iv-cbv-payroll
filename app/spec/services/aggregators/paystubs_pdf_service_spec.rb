@@ -277,9 +277,13 @@ RSpec.describe Aggregators::PaystubsPdfService do
         id:                 "sandbox",
         logo_path:          "https://example.test/logo.png", # URL logo => no asset-pipeline lookup
         allow_user_comment: allow_user_comment,
-        allow_outside_jobs: allow_outside_jobs
+        allow_outside_jobs: allow_outside_jobs,
+        partner_config_id:  sandbox_partner_config&.id,
+        config_version:     sandbox_partner_config&.updated_at
       ).tap { |a| allow(a).to receive(:present?).and_return(true) }
     end
+
+    let(:sandbox_partner_config) { PartnerConfig.find_by(partner_id: "sandbox") }
 
     let(:allow_user_comment) { true }
     let(:allow_outside_jobs) { true }
@@ -342,7 +346,8 @@ RSpec.describe Aggregators::PaystubsPdfService do
 
     context "when the agency has no logo configured" do
       let(:current_agency) do
-        instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", logo_path: "", allow_user_comment: true, allow_outside_jobs: true)
+        instance_double(ClientAgencyConfig::ClientAgency, id: "sandbox", logo_path: "", allow_user_comment: true, allow_outside_jobs: true,
+                        partner_config_id: sandbox_partner_config&.id, config_version: sandbox_partner_config&.updated_at)
           .tap { |a| allow(a).to receive(:present?).and_return(true) }
       end
 

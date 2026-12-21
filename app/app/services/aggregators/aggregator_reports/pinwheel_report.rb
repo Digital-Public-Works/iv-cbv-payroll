@@ -74,6 +74,7 @@ module Aggregators::AggregatorReports
     def fetch_report_data_for_account(account)
       account_id = account.aggregator_account_id
       @identities.append(fetch_identity(account_id: account_id))
+      lookback_before_employment = @fetched_days
       employment = fetch_employment(account_id: account_id)
       @employments.append(employment)
 
@@ -84,9 +85,13 @@ module Aggregators::AggregatorReports
       # get shifts first to determine if it is gig work or not
       shifts_from = from_date
       gigs = fetch_gigs(account_id: account_id, from: shifts_from, to: to_date)
-      if classify_as_gig_from_shifts(employment, gigs) && from_date < shifts_from
+      case reclassify_from_shifts(employment, gigs, lookback_before_employment)
+      when :gig
         # gig lookback reaches further back: add the shifts from the extra days
-        gigs += fetch_gigs(account_id: account_id, from: from_date, to: shifts_from - 1.day)
+        gigs += fetch_gigs(account_id: account_id, from: from_date, to: shifts_from - 1.day) if from_date < shifts_from
+      when :w2
+        # back to the W2 lookback: drop the shifts from before it
+        gigs = gigs.select { |gig| started_on_or_after?(gig, from_date) } if from_date > shifts_from
       end
       @gigs.append(*gigs)
 
@@ -97,15 +102,29 @@ module Aggregators::AggregatorReports
       check_paystub_volume(paystubs.size, account)
     end
 
-    # determine if w2 or gig; true when the account was reclassified as gig
-    def classify_as_gig_from_shifts(employment, gigs)
-      return false if employment.nil? || employment.employment_type == :gig
-      return false unless Aggregators::FormatMethods::Pinwheel.gig_shift_types?(gigs.map(&:gig_type))
+    # Returns :gig or :w2 when the account was reclassified, otherwise nil.
+    def reclassify_from_shifts(employment, gigs, lookback_before_employment)
+      return if employment.nil?
 
-      Rails.logger.info("PinwheelReport: treating account #{employment.account_id} as gig based on its shift types")
-      employment.employment_type = :gig
-      @fetched_days = @days_to_fetch_for_gig
-      true
+      shift_types = gigs.map(&:gig_type)
+      if employment.employment_type == :gig
+        return unless Aggregators::FormatMethods::Pinwheel.w2_shift_types?(shift_types)
+
+        employment.employment_type = :w2
+        @fetched_days = lookback_before_employment
+        :w2
+      else
+        return unless Aggregators::FormatMethods::Pinwheel.gig_shift_types?(shift_types)
+
+        employment.employment_type = :gig
+        @fetched_days = @days_to_fetch_for_gig
+        :gig
+      end
+    end
+
+    def started_on_or_after?(gig, date)
+      start_date = Date.parse(gig.start_date.to_s) rescue nil
+      start_date.present? && start_date >= date
     end
 
     def provider

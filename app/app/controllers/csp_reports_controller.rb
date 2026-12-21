@@ -33,6 +33,8 @@ class CspReportsController < ApplicationController
 
     # omit original-policy - it is large, identical in each report, and gives us no useful info
     NewRelic::EventLogger.track(TrackEvent::CSPViolation, {
+      # the partner whose subdomain the page was on; nil on the base domain
+      client_agency_id: detect_client_agency_from_domain,
       document_uri: report["document-uri"],
       violated_directive: report["violated-directive"],
       blocked_uri: report["blocked-uri"],

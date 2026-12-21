@@ -18,6 +18,9 @@ class ClientAgencyConfig
   # Config cache for partners - changes in an environment will be picked up within this timeframe
   CACHE_TTL_SECONDS = 10.minutes.to_i
 
+  # how often to check for config changes for the requested partner. small indexed query runs every <this many> seconds
+  VERSION_CHECK_SECONDS = 5
+
   # known ids list that helps prevent scanners from continually pinging the database
   # while working through a wordlist
   # Keep this value and the note in lib/tasks/partner_config.rake in sync.
@@ -36,10 +39,6 @@ class ClientAgencyConfig
 
   def self.[](client_agency_id)
     instance[client_agency_id]
-  end
-
-  def self.expire(client_agency_id)
-    instance.expire(client_agency_id)
   end
 
   def self.client_agency_ids(load_all_agency_configs = false)
@@ -71,7 +70,7 @@ class ClientAgencyConfig
     return nil if client_agency_id.blank?
 
     entry = @agencies[client_agency_id]
-    return entry[:agency] if entry && fresh?(entry)
+    return entry[:agency] if entry && fresh?(entry) && current_version?(entry) { partner_version(client_agency_id) }
     return nil unless known_keys[:partner_ids].include?(client_agency_id.to_s)
 
     config = PartnerConfig.find_by(partner_id: client_agency_id)
@@ -81,12 +80,13 @@ class ClientAgencyConfig
     end
 
     agency = build_agency(config)
+    loaded = { loaded_at: now, checked_at: now, version: config.updated_at }
     if agency.nil?
-      @agencies[client_agency_id] = { agency: nil, loaded_at: now, ttl: known_keys_ttl_seconds }
+      @agencies[client_agency_id] = loaded.merge(agency: nil, ttl: known_keys_ttl_seconds)
       return nil
     end
 
-    @agencies[client_agency_id] = { agency: agency, loaded_at: now }
+    @agencies[client_agency_id] = loaded.merge(agency: agency)
     agency
   end
 
@@ -98,11 +98,6 @@ class ClientAgencyConfig
 
     partner_id = known_keys[:domains][domain.to_s]
     partner_id && self[partner_id]
-  end
-
-  def expire(client_agency_id)
-    @agencies.delete(client_agency_id.to_s)
-    @known_keys = nil
   end
 
   def client_agency_ids
@@ -135,19 +130,43 @@ class ClientAgencyConfig
     now - entry[:loaded_at] < ttl
   end
 
+  def current_version?(entry)
+    return true if now - entry[:checked_at] < VERSION_CHECK_SECONDS
+    return false unless yield == entry[:version]
+
+    entry[:checked_at] = now
+    true
+  end
+
+  # partner_configs.updated_at for one partner; nil once it has been deleted.
+  def partner_version(client_agency_id)
+    PartnerConfig.where(partner_id: client_agency_id).pick(:updated_at)
+  end
+
+  # Changes when any partner is added, removed or edited.
+  def known_keys_version
+    PartnerConfig.pick(Arel.sql("MAX(updated_at)"), Arel.sql("COUNT(*)"))
+  end
+
   # freeze a snapshot of valid partners so that unknown domains don't do a db query
   def known_keys
     snapshot = @known_keys
-    return snapshot if snapshot && fresh?(snapshot, known_keys_ttl_seconds)
+    if snapshot && fresh?(snapshot, known_keys_ttl_seconds)
+      return snapshot if now - snapshot[:checked_at] < VERSION_CHECK_SECONDS
+      return @known_keys = snapshot.merge(checked_at: now).freeze if known_keys_version == snapshot[:version]
+    end
     return NO_KNOWN_KEYS unless db_ready?
 
+    version = known_keys_version
     configs = PartnerConfig.select(:partner_id, :domain, :active_demo, :active_prod)
       .select { |config| active_in_current_environment?(config) }
 
     @known_keys = {
       partner_ids: configs.map(&:partner_id).to_set.freeze,
       domains: configs.filter_map { |c| [ c.domain, c.partner_id ] if c.domain.present? }.to_h.freeze,
-      loaded_at: now
+      loaded_at: now,
+      checked_at: now,
+      version: version
     }.freeze
   end
 
@@ -286,6 +305,8 @@ class ClientAgencyConfig
 
     attr_reader(*%i[
       id
+      partner_config_id
+      config_version
       agency_name
       timezone
       agency_contact_website
@@ -330,6 +351,8 @@ class ClientAgencyConfig
 
       # TODO: may eventually want to rename @id.
       @id = partner_config.partner_id
+      @partner_config_id = partner_config.id
+      @config_version = partner_config.updated_at
       @timezone = partner_config.timezone
       @agency_name = partner_config.name
       @agency_contact_website = partner_config.website
