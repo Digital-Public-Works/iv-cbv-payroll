@@ -32,6 +32,13 @@ class CbvFlowToJson
     "unknown" => "UNKNOWN"
   }.freeze
 
+  EMPLOYMENT_STATUSES = %w[EMPLOYED ACTIVE INACTIVE TERMINATED].freeze
+  ISO_DATE_PREFIX = /\A\d{4}-\d{2}-\d{2}(?=\z|[T ])/
+  DEFAULT_ADDRESS_COUNTRY = "USA"
+  ACCOUNT_LAST_FOUR = /\A\d{4}\z/
+  MASKED_SSN = /\AXXX-XX-\d{4}\z/
+  FULL_SSN = /\A(\d{3})-?(\d{2})-?(\d{4})\z/
+
   MONTH_ABBREVIATIONS = {
     1 => "JAN", 2 => "FEB", 3 => "MAR", 4 => "APR",
     5 => "MAY", 6 => "JUN", 7 => "JUL", 8 => "AUG",
@@ -130,17 +137,17 @@ class CbvFlowToJson
       employment_type: employment_type,
       employer_information: {
         employer_name: employment&.employer_name,
-        employer_phone: employment&.employer_phone_number,
+        employer_phone: employment&.employer_phone_number&.to_s.presence,
         employer_address: employer_address_for(employment)
       },
-      employment_status: employment&.status&.upcase,
-      employment_start_date: employment&.start_date,
-      employment_end_date: employment&.termination_date,
+      employment_status: contract_employment_status(employment&.status),
+      employment_start_date: contract_date(employment&.start_date),
+      employment_end_date: contract_date(employment&.termination_date),
       employee_information: {
         first_name: identity&.first_name,
         last_name: identity&.last_name,
         full_name: identity&.full_name,
-        ssn: computed_ssn(account_id, identity)
+        ssn: contract_ssn(computed_ssn(account_id, identity))
       },
       pay_frequency: PAY_FREQUENCY_MAP[income&.pay_frequency],
       base_compensation: {
@@ -165,11 +172,17 @@ class CbvFlowToJson
   end
 
   def employer_address_for(employment)
-    address = employment&.employer_address
-    return nil unless address.is_a?(String)
+    parts = employment&.employer_address_parts
+    return nil unless parts.is_a?(Hash)
 
-    # drop empty parts, e.g. Argyle's "123 Main St, , " when city/state are missing
-    address.split(",").map(&:squish).reject(&:empty?).join(", ").presence
+    address = Aggregators::ResponseObjects::EMPLOYER_ADDRESS_PARTS.to_h do |part|
+      value = parts[part]
+      [ part.to_sym, (value.to_s.squish.presence if value.is_a?(String) || value.is_a?(Numeric)) ]
+    end
+    return nil if address.except(:country).values.none?
+
+    address[:country] ||= DEFAULT_ADDRESS_COUNTRY
+    address
   rescue StandardError => e
     NewRelic::Agent.notice_error(e, custom_params: { cbv_flow_id: @cbv_flow&.id, field: "employer_address" })
     nil
@@ -205,12 +218,12 @@ class CbvFlowToJson
       {
         month: month_date.month,
         year: month_date.year.to_s,
-        total_hours: month_data[:total_w2_hours],
+        total_hours: contract_decimal(month_data[:total_w2_hours]),
         number_of_paychecks: month_data[:paystubs].size,
         gross_income: cents_to_dollars(month_data[:accrued_gross_earnings]),
         partial_month: partial&.dig(:is_partial_month) || false,
-        partial_month_start: partial&.dig(:included_range_start)&.to_s&.presence,
-        partial_month_end: partial&.dig(:included_range_end)&.to_s&.presence
+        partial_month_start: contract_date(partial&.dig(:included_range_start)),
+        partial_month_end: contract_date(partial&.dig(:included_range_end))
       }
     end
   end
@@ -222,7 +235,7 @@ class CbvFlowToJson
       {
         month: month_date.month,
         year: month_date.year.to_s,
-        total_hours: month_data[:total_gig_hours],
+        total_hours: contract_decimal(month_data[:total_gig_hours]),
         gross_earnings: cents_to_dollars(month_data[:accrued_gross_earnings]),
         mileage_expenses: [
           {
@@ -237,15 +250,15 @@ class CbvFlowToJson
   def build_w2_payments(paystubs)
     paystubs.map do |paystub|
       {
-        pay_date: paystub.pay_date,
+        pay_date: contract_date(paystub.pay_date),
         pay_period: {
-          start: paystub.pay_period_start,
-          end: paystub.pay_period_end
+          start: contract_date(paystub.pay_period_start),
+          end: contract_date(paystub.pay_period_end)
         },
         gross_pay: cents_to_dollars(paystub.gross_pay_amount) || 0,
         net_pay: cents_to_dollars(paystub.net_pay_amount) || 0,
-        hours_worked: paystub.hours,
-        base_hours_paid: paystub.hours,
+        hours_worked: contract_decimal(paystub.hours),
+        base_hours_paid: contract_decimal(paystub.hours),
         gross_pay_ytd: cents_to_dollars(paystub.gross_pay_ytd) || 0,
         gross_pay_line_items: build_earnings(paystub.earnings || []),
         deductions: build_deductions(paystub.deductions || []),
@@ -258,19 +271,28 @@ class CbvFlowToJson
   def direct_deposit_accounts_for(paystub)
     return [] unless @current_agency.include_direct_deposit_last_4
 
-    paystub.direct_deposit_accounts || []
+    account_last_fours(paystub.direct_deposit_accounts)
   end
 
   def payout_card_accounts_for(paystub)
     return [] unless @current_agency.include_direct_deposit_last_4
 
-    paystub.payout_card_accounts || []
+    account_last_fours(paystub.payout_card_accounts)
   end
 
+  def account_last_fours(accounts)
+    Array(accounts).map(&:to_s).grep(ACCOUNT_LAST_FOUR)
+  end
+
+  # pay_date and amount are required. A gig with no end date (e.g. cancelled) or no
+  # pay is left out; the monthly summaries, grouped by end date, leave it out too.
   def build_gig_payments(gigs)
-    gigs.map do |gig|
+    gigs.filter_map do |gig|
+      pay_date = contract_date(gig.end_date)
+      next if pay_date.nil? || gig.compensation_amount.nil?
+
       {
-        pay_date: gig.end_date,
+        pay_date: pay_date,
         amount: cents_to_dollars(gig.compensation_amount)
       }
     end
@@ -285,8 +307,9 @@ class CbvFlowToJson
     end
   end
 
+  # amount is required, so a deduction line with no amount is left out (as earnings are)
   def build_deductions(deductions)
-    deductions.map do |deduction|
+    deductions.filter { |deduction| deduction.amount.present? }.map do |deduction|
       {
         name: deduction.category,
         amount: cents_to_dollars(deduction.amount),
@@ -299,7 +322,7 @@ class CbvFlowToJson
   def mileage_miles(month_data)
     return nil if Array(month_data[:gigs]).none? { |gig| gig.mileage.present? }
 
-    month_data[:total_mileage]
+    contract_decimal(month_data[:total_mileage])
   end
 
   def mileage_rate_dollars(month_date, month_data)
@@ -311,5 +334,31 @@ class CbvFlowToJson
   def cents_to_dollars(amount)
     return nil if amount.nil?
     (amount.to_f / 100).round(2)
+  end
+
+  # these helpers make sure what we send matches our contract, or we send null where valid
+  def contract_date(value)
+    return value.strftime("%Y-%m-%d") if value.respond_to?(:strftime)
+
+    date = value.to_s[ISO_DATE_PREFIX]
+    date if date && Date.valid_date?(*date.split("-").map(&:to_i))
+  end
+
+  def contract_decimal(value)
+    Float(value, exception: false)&.round(2)
+  end
+
+  def contract_employment_status(status)
+    status = status.to_s.upcase
+    status if EMPLOYMENT_STATUSES.include?(status)
+  end
+
+  # "XXX-XX-1234" masked, or "123-45-6789" when the partner has the full SSN enabled
+  def contract_ssn(ssn)
+    ssn = ssn.to_s.strip
+    return ssn if MASKED_SSN.match?(ssn)
+
+    match = FULL_SSN.match(ssn)
+    match && match.captures.join("-")
   end
 end

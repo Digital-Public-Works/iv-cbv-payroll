@@ -197,6 +197,46 @@ RSpec.describe Transmitters::WebhookTransmitter, :integration do
     end
   end
 
+  # The shapes a partner rejected in production (a one-line employer address, a
+  # deduction with no amount), plus a cancelled gig with no end date and a masked
+  # account number with fewer than 4 digits. cbv_flow_to_json_to_h_contract_spec.rb
+  # covers the rest without needing the reference server.
+  describe "payload edge cases from real Argyle data" do
+    let(:confirmation_code) { "WEBHOOK_EDGE_CASES" }
+    let(:argyle_report) { build(:argyle_report, :with_argyle_account) }
+    let(:aggregator_report) do
+      Aggregators::AggregatorReports::CompositeReport.new(
+        [ pinwheel_report, argyle_report ],
+        days_to_fetch_for_w2: 90,
+        days_to_fetch_for_gig: 90
+      )
+    end
+
+    before do
+      allow(mock_client_agency).to receive(:include_direct_deposit_last_4).and_return(true)
+
+      employment = argyle_report.employments.first
+      employment.employer_address = "202 Westlake Ave N, Seattle, WA 98109"
+      employment.employer_address_parts = { "line1" => "202 Westlake Ave N", "line2" => nil, "city" => "Seattle", "state" => "WA", "postal_code" => "98109", "country" => "US" }
+
+      paystub = argyle_report.paystubs.first
+      paystub.deductions = [
+        OpenStruct.new(category: "Medical", tax: "pre_tax", amount: 5000),
+        OpenStruct.new(category: "Memo line", tax: "unknown", amount: nil)
+      ]
+      paystub.direct_deposit_accounts = [ "623", "1111" ]
+
+      pinwheel_report.gigs << Aggregators::ResponseObjects::Gig.new(
+        account_id: "account1", start_date: "2020-12-10", end_date: nil, compensation_amount: 1000
+      )
+    end
+
+    it "delivers a payload the reference server accepts" do
+      result = subject.deliver
+      expect(result).to eq("ok")
+    end
+  end
+
   describe "server rejects invalid pay_frequency" do
     let(:confirmation_code) { "WEBHOOK_BAD_PAYFREQ" }
 

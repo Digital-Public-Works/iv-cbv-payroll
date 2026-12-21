@@ -7,11 +7,14 @@ module Aggregators::ResponseObjects
     status
     employer_phone_number
     employer_address
+    employer_address_parts
     employment_type
     account_source
     employer_id
     employment_matching_id
   ]
+
+  EMPLOYER_ADDRESS_PARTS = %w[line1 line2 city state postal_code country].freeze
 
   Employment = Struct.new(*EMPLOYMENT_FIELDS, keyword_init: true) do
     def self.from_pinwheel(response_body, platform_body = nil)
@@ -23,11 +26,19 @@ module Aggregators::ResponseObjects
         status: report_status(response_body["status"]),
         employer_phone_number: response_body.dig("employer_phone_number", "value"),
         employer_address: response_body.dig("employer_address", "raw"),
+        employer_address_parts: address_parts(response_body["employer_address"]),
         employment_type: Aggregators::FormatMethods::Pinwheel.employment_type(response_body["employer_name"]),
         account_source: platform_body&.dig("name"),
         employer_id: response_body["id"],
         employment_matching_id: response_body["id"]
       )
+    end
+
+    # one-line address in report, structured in json
+    def self.address_parts(address_json)
+      return nil unless address_json.is_a?(Hash)
+
+      address_json.slice(*EMPLOYER_ADDRESS_PARTS)
     end
 
     # furloughed may come from Pinwheel, coerce to inactive
@@ -61,6 +72,7 @@ module Aggregators::ResponseObjects
         termination_date: identity_response_body["termination_date"],
         status: Aggregators::FormatMethods::Argyle.format_employment_status(identity_response_body["employment_status"]),
         employer_address: Aggregators::FormatMethods::Argyle.format_employer_address(a_paystub_response_body),
+        employer_address_parts: address_parts(a_paystub_response_body&.dig("employer_address")),
         employment_type: Aggregators::FormatMethods::Argyle.employment_type(identity_response_body["employment_type"]),
         account_source: account_json&.dig("source"),
         employer_id: account_json&.dig("item"),
