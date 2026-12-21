@@ -101,6 +101,68 @@ RSpec.describe Aggregators::AggregatorReports::ArgyleReport, type: :service do
     end
   end
 
+  # A whole report built from a real Argyle response with its amounts rewritten
+  # the ways Argyle can write them. Before the currency fix, "5492" (no decimals)
+  # stopped the report, and the other amounts came out wrong in every total.
+  describe '#fetch_report_data with amounts that are not plain two-decimal strings' do
+    let(:argyle_report) do
+      described_class.new(
+        payroll_accounts: [ payroll_account ],
+        argyle_service: argyle_service,
+        days_to_fetch_for_w2: 3650,
+        days_to_fetch_for_gig: 3650
+      )
+    end
+    let(:identities_json) do
+      argyle_load_relative_json_file("joe", "request_identity.json").tap do |json|
+        json["results"].each { |identity| identity["account"] = account }
+      end
+    end
+    let(:paystubs_json) do
+      argyle_load_relative_json_file("joe", "request_paystubs.json").tap do |json|
+        json["results"].each { |paystub| paystub["account"] = account }
+        first = json["results"].first
+        first["gross_pay"] = "5492"
+        first["net_pay"] = "3,350.1"
+        first["gross_pay_list"] << first["gross_pay_list"].first.merge("name" => "Reversal", "amount" => "-0.50")
+        first["deduction_list"] << { "name" => "Memo", "amount" => "N/A" }
+      end
+    end
+    let(:first_paystub) { argyle_report.paystubs.find { |paystub| paystub.id == paystubs_json["results"].first["id"] } }
+
+    before do
+      allow(argyle_service).to receive_messages(
+        fetch_account_api: argyle_load_relative_json_file("joe", "request_account.json"),
+        fetch_identities_api: identities_json,
+        fetch_paystubs_api: paystubs_json,
+        fetch_gigs_api: { "results" => [] }
+      )
+    end
+
+    it 'builds the report instead of stopping on the amounts' do
+      expect { argyle_report.send(:fetch_report_data) }.not_to raise_error
+      expect(argyle_report.paystubs.size).to eq(paystubs_json["results"].size)
+    end
+
+    it 'reads each amount correctly' do
+      argyle_report.send(:fetch_report_data)
+
+      expect(first_paystub.gross_pay_amount).to eq(549200)
+      expect(first_paystub.net_pay_amount).to eq(335010)
+      expect(first_paystub.earnings.map(&:amount)).to include(-50)
+      expect(first_paystub.deductions.last.amount).to be_nil
+    end
+
+    it 'counts the corrected gross pay in the monthly total' do
+      argyle_report.send(:fetch_report_data)
+
+      month = Date.parse(first_paystub.pay_date).strftime("%Y-%m")
+      paystubs_in_month = argyle_report.paystubs.select { |paystub| paystub.pay_date.start_with?(month) }
+      expect(paystubs_in_month).to include(first_paystub)
+      expect(argyle_report.summarize_by_month[account][month][:accrued_gross_earnings]).to eq(paystubs_in_month.sum(&:gross_pay_amount))
+    end
+  end
+
   describe '#fetch_report_data' do
     let(:argyle_report) do
       described_class.new(

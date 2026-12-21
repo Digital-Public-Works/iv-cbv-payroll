@@ -48,6 +48,91 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
     it 'returns nil for nil input' do
       expect(described_class.format_currency(nil)).to be_nil
     end
+
+    {
+      "0.00" => 0,
+      "0.07" => 7,
+      "12.5" => 1250,
+      "12" => 1200,
+      "12." => 1200,
+      ".5" => 50,
+      "12.505" => 1251,
+      "12.504" => 1250,
+      "-12.50" => -1250,
+      "-0.50" => -50,
+      "-.5" => -50,
+      "1,234.56" => 123456,
+      "$1,234.56" => 123456,
+      "1,234" => 123400,
+      "1,234,567.89" => 123456789,
+      "-1,234.56" => -123456,
+      "1234567.89" => 123456789,
+      # Accounting format: parentheses mean a negative amount
+      "(12.50)" => -1250,
+      "(1,234.56)" => -123456,
+      "($1,234.56)" => -123456,
+      "$(12.50)" => -1250,
+      "(0.50)" => -50,
+      "(12)" => -1200,
+      "( 12.50 )" => -1250,
+      " (12.50) " => -1250,
+      "-$12.50" => -1250,
+      " 123.45 " => 12345,
+      "999999.99" => 99999999
+    }.each do |text, cents|
+      it "reads #{text.inspect} as #{cents} cents" do
+        expect(described_class.format_currency(text)).to eq(cents)
+      end
+    end
+
+    it 'reads an amount sent as a number' do
+      expect(described_class.format_currency(12.5)).to eq(1250)
+      expect(described_class.format_currency(12)).to eq(1200)
+      expect(described_class.format_currency(-0.5)).to eq(-50)
+      expect(described_class.format_currency(BigDecimal("0.125"))).to eq(13)
+    end
+
+    {
+      "empty or not a number" => [ "", " ", "abc", "12.34.56", "1-2", "12abc", "--12", "N/A" ],
+      # A comma is only a thousands separator; anything else would be a guess
+      "a misplaced comma" => [ "1.234,56", "12,5", "1,2,3", "1,23", "1234,567", ",123", "1,234,56", "12,3456.78", "1,,234" ],
+      "a format it doesn't read" => [ "(-12.50)", "((12.50))", "(12.50", "12.50)", "()", "($)", "(12,5)", "$($12.50)", "(abc)", "+500.00", "USD 500.00", "1e3", "\u00A0500.00", "$-12.50", "$" ]
+    }.each do |reason, texts|
+      context "with #{reason}" do
+        texts.each do |text|
+          it "returns nil for #{text.inspect}" do
+            expect(described_class.format_currency(text)).to be_nil
+          end
+        end
+      end
+    end
+
+    context "when an amount is present but can't be read" do
+      before do
+        allow(NewRelic::Agent).to receive(:notice_error)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it "reports the amount's shape, not its value" do
+        described_class.format_currency("USD 1,234.56")
+
+        expect(NewRelic::Agent).to have_received(:notice_error)
+          .with(an_instance_of(ArgumentError).and(having_attributes(message: 'Unreadable Argyle amount (shape: "aaa 9,999.99")')))
+        expect(Rails.logger).to have_received(:warn).with('Unreadable Argyle amount (shape: "aaa 9,999.99")')
+      end
+
+      it "does not report a missing or blank amount" do
+        [ nil, "", " " ].each { |amount| described_class.format_currency(amount) }
+
+        expect(NewRelic::Agent).not_to have_received(:notice_error)
+      end
+
+      it "does not report an amount it can read" do
+        [ "123.45", "-0.50", "1,234.56", 12.5 ].each { |amount| described_class.format_currency(amount) }
+
+        expect(NewRelic::Agent).not_to have_received(:notice_error)
+      end
+    end
   end
 
   describe '.hours_by_earning_category' do
@@ -244,6 +329,28 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
     it 'returns nil when hours is zero (avoid division by zero)' do
       pay_item = { "rate" => nil, "hours" => "0", "amount" => "100.00" }
       expect(described_class.implied_rate(pay_item)).to be_nil
+    end
+
+    {
+      "1,234.50" => 15.43125,
+      "$1234.50" => 15.43125,
+      "1234.5" => 15.43125,
+      "1234" => 15.425,
+      "-80.00" => -1.0,
+      "(80.00)" => -1.0
+    }.each do |amount, rate|
+      it "reads the amount #{amount.inspect} the same way the report does" do
+        pay_item = { "rate" => nil, "hours" => "80", "amount" => amount }
+        expect(described_class.implied_rate(pay_item)).to be_within(0.00001).of(rate)
+      end
+    end
+
+    it "returns nil when the amount can't be read, without reporting it a second time" do
+      allow(NewRelic::Agent).to receive(:notice_error)
+      pay_item = { "rate" => nil, "hours" => "80", "amount" => "N/A" }
+
+      expect(described_class.implied_rate(pay_item)).to be_nil
+      expect(NewRelic::Agent).not_to have_received(:notice_error)
     end
   end
 
