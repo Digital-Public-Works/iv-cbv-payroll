@@ -46,6 +46,14 @@ RSpec.describe Aggregators::ResponseObjects::Employment do
       expect(employment.employer_id).to eq("00000000-0000-0000-0000-000000011111")
     end
 
+    it 'keeps the address parts alongside the one-line address' do
+      address = { "raw" => "1 Main St, Anytown, NY 11111", "line1" => "1 Main St", "line2" => nil, "city" => "Anytown", "state" => "NY", "postal_code" => "11111", "country" => "US" }
+      employment = described_class.from_pinwheel(pinwheel_response.merge("employer_address" => address))
+
+      expect(employment.employer_address).to eq("1 Main St, Anytown, NY 11111")
+      expect(employment.employer_address_parts).to eq(address.except("raw"))
+    end
+
     it 'reports a furloughed employee as inactive, the status Argyle uses' do
       employment = described_class.from_pinwheel(pinwheel_response.merge("status" => "furloughed"))
 
@@ -100,6 +108,7 @@ RSpec.describe Aggregators::ResponseObjects::Employment do
       expect(employment.termination_date).to eq("2020-01-01")
       expect(employment.status).to eq("employed")
       expect(employment.employer_address).to be_nil
+      expect(employment.employer_address_parts).to be_nil
       expect(employment.account_source).to be_nil
       expect(employment.employer_id).to be_nil
     end
@@ -121,6 +130,9 @@ RSpec.describe Aggregators::ResponseObjects::Employment do
       expect(employment.termination_date).to eq("2020-01-01")
       expect(employment.status).to eq("employed")
       expect(employment.employer_address).to eq("123 Main St, Anytown, New York 11111")
+      expect(employment.employer_address_parts).to eq(
+        "line1" => "123 Main St", "city" => "Anytown", "state" => "New York", "postal_code" => "11111"
+      )
       expect(employment.account_source).to eq("Testing Payroll Provider Inc.")
       expect(employment.employer_id).to eq("item-1")
     end

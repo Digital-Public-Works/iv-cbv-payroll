@@ -66,6 +66,11 @@ class Report::W2PaystubDetailsTableComponent < ViewComponent::Base
     @show_hours_breakdown
   end
 
+  # don't show zeros, but show both positive and negatives
+  def shown_amount?(amount)
+    !amount.to_f.zero?
+  end
+
   def show_earnings_items?
     @show_earnings_items && @paystub.earnings.present?
   end

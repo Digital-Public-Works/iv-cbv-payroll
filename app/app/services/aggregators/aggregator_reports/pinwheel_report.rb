@@ -123,7 +123,7 @@ module Aggregators::AggregatorReports
     end
 
     def started_on_or_after?(gig, date)
-      start_date = Date.parse(gig.start_date.to_s) rescue nil
+      start_date = Aggregators::FormatMethods::PayrollDate.parse(gig.start_date)
       start_date.present? && start_date >= date
     end
 

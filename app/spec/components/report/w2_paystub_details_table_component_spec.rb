@@ -147,6 +147,33 @@ RSpec.describe Report::W2PaystubDetailsTableComponent, type: :component do
       deduction_count: 1
   end
 
+  context "with negative, zero and missing amount deductions" do
+    subject { render_inline(described_class.new(paystub, income: build_income)) }
+
+    let(:paystub) do
+      build_paystub(
+        deductions: [
+          OpenStruct.new(category: "Roth", tax: "pre-tax", amount: 2716),
+          OpenStruct.new(category: "Garnishment", tax: "post-tax", amount: -1250),
+          OpenStruct.new(category: "Dental", tax: "pre-tax", amount: 0),
+          OpenStruct.new(category: "Vision", tax: "pre-tax", amount: nil)
+        ]
+      )
+    end
+
+    it "renders the negative deduction as a negative amount" do
+      expect(subject.to_html).to include "Deduction: Garnishment"
+      expect(subject.to_html).to include "-$12.50"
+    end
+
+    it "renders only the deductions that have a non-zero amount" do
+      expect(subject.to_html).to include "Deduction: Roth"
+      expect(subject.to_html).not_to include "Dental"
+      expect(subject.to_html).not_to include "Vision"
+      expect(subject.to_html.scan(/Deduction/).length).to eq(2)
+    end
+  end
+
   context "when rendered for caseworker" do
     subject do
       render_inline(
@@ -404,6 +431,25 @@ RSpec.describe Report::W2PaystubDetailsTableComponent, type: :component do
           expect(subject.to_html).to include "Gross Pay Item: Regular Pay"
           expect(subject.to_html).to include "Gross Pay Item: Overtime"
           expect(subject.to_html).not_to include "Zero Amount"
+        end
+      end
+
+      context "with negative and missing amount earnings" do
+        let(:earnings) do
+          [
+            Aggregators::ResponseObjects::Earning.new(name: "Regular Pay", amount: 100000),
+            Aggregators::ResponseObjects::Earning.new(name: "Reversal", amount: -5050),
+            Aggregators::ResponseObjects::Earning.new(name: "No Amount", amount: nil)
+          ]
+        end
+
+        it "renders the negative earning as a negative amount" do
+          expect(subject.to_html).to include "Gross Pay Item: Reversal"
+          expect(subject.to_html).to include "-$50.50"
+        end
+
+        it "does not render the earning with no amount" do
+          expect(subject.to_html).not_to include "No Amount"
         end
       end
 

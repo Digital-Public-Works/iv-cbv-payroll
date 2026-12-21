@@ -274,7 +274,7 @@ module Aggregators::AggregatorReports
     end
 
     def days_since_last_paydate
-      latest_paystub_date = paystubs.map(&:pay_date).compact.map { |pay_date| Date.parse(pay_date) }.max
+      latest_paystub_date = paystubs.filter_map { |paystub| Aggregators::FormatMethods::PayrollDate.parse(paystub.pay_date) }.max
       return nil if latest_paystub_date.nil?
       (Date.current - latest_paystub_date).to_i
     end
