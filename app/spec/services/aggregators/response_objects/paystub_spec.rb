@@ -143,6 +143,39 @@ RSpec.describe Aggregators::ResponseObjects::Paystub, type: :model do
       expect(paystub.earnings.first.name).to eq("Regular")
     end
 
+    # Argyle amounts that aren't a plain "1234.56" string: these used to come out
+    # wrong (e.g. "12.5" as $12.05, "-0.50" as +$0.50) or stop the report.
+    context 'with amounts that are not plain two-decimal strings' do
+      let(:response) do
+        argyle_response.merge(
+          "gross_pay" => "1,234.5",
+          "net_pay" => "1000",
+          "gross_pay_ytd" => 2400.78,
+          "gross_pay_list" => [
+            argyle_response["gross_pay_list"].first.merge("amount" => "12.505"),
+            argyle_response["gross_pay_list"].first.merge("name" => "Reversal", "amount" => "-0.50")
+          ],
+          "deduction_list" => [
+            { "name" => "Refund", "amount" => "-12.50" },
+            { "name" => "Accounting refund", "amount" => "(1,234.56)" },
+            { "name" => "Memo", "amount" => "N/A" },
+            { "name" => "Blank", "amount" => "" },
+            { "name" => "Missing", "amount" => nil }
+          ]
+        )
+      end
+
+      it 'reads each amount as the right number of cents' do
+        paystub = described_class.from_argyle(response)
+
+        expect(paystub.gross_pay_amount).to eq(123450)
+        expect(paystub.net_pay_amount).to eq(100000)
+        expect(paystub.gross_pay_ytd).to eq(240078)
+        expect(paystub.earnings.map(&:amount)).to eq([ 1251, -50 ])
+        expect(paystub.deductions.map(&:amount)).to eq([ -1250, -123456, nil, nil, nil ])
+      end
+    end
+
     it 'populates payroll_document_id when the field is present' do
       response = argyle_response.merge("payroll_document" => "doc-abc-123")
       paystub = described_class.from_argyle(response)

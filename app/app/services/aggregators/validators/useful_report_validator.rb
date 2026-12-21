@@ -61,7 +61,7 @@ module Aggregators::Validators
 
     # str_date will look something like: "2025-11-17"
     def safe_parse_date(str_date)
-      Date.parse(str_date).to_date rescue nil
+      Aggregators::FormatMethods::PayrollDate.parse(str_date)
     end
 
     # returns true iff the date represented by check_date is before (in time) reference_date

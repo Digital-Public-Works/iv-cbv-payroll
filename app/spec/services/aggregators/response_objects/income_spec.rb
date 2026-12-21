@@ -58,5 +58,13 @@ RSpec.describe Aggregators::ResponseObjects::Income do
       expect(income.compensation_amount).to eq(5024)
       expect(income.compensation_unit).to eq("biweekly")
     end
+
+    { "50" => 5000, "50.2" => 5020, "65,904.75" => 6590475, 50.24 => 5024, "N/A" => nil }.each do |amount, cents|
+      it "reads the base pay #{amount.inspect} as #{cents.inspect} cents" do
+        income = described_class.from_argyle(argyle_response.merge("base_pay" => argyle_response["base_pay"].merge("amount" => amount)))
+
+        expect(income.compensation_amount).to eq(cents)
+      end
+    end
   end
 end
