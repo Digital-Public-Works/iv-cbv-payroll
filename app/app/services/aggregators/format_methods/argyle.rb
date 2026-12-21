@@ -26,7 +26,7 @@ module Aggregators::FormatMethods::Argyle
   def self.format_date(date)
     return unless date
 
-    DateTime.parse(date).strftime("%Y-%m-%d")
+    Aggregators::FormatMethods::PayrollDate.parse(date)&.strftime("%Y-%m-%d")
   end
 
   def self.format_currency(amount)

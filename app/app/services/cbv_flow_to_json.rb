@@ -33,7 +33,6 @@ class CbvFlowToJson
   }.freeze
 
   EMPLOYMENT_STATUSES = %w[EMPLOYED ACTIVE INACTIVE TERMINATED].freeze
-  ISO_DATE_PREFIX = /\A\d{4}-\d{2}-\d{2}(?=\z|[T ])/
   DEFAULT_ADDRESS_COUNTRY = "USA"
   ACCOUNT_LAST_FOUR = /\A\d{4}\z/
   MASKED_SSN = /\AXXX-XX-\d{4}\z/
@@ -337,11 +336,9 @@ class CbvFlowToJson
   end
 
   # these helpers make sure what we send matches our contract, or we send null where valid
+  # the same reader the report pages and the PDF use, so they show the same dates
   def contract_date(value)
-    return value.strftime("%Y-%m-%d") if value.respond_to?(:strftime)
-
-    date = value.to_s[ISO_DATE_PREFIX]
-    date if date && Date.valid_date?(*date.split("-").map(&:to_i))
+    Aggregators::FormatMethods::PayrollDate.parse(value)&.strftime("%Y-%m-%d")
   end
 
   def contract_decimal(value)

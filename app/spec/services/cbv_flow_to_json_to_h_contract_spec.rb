@@ -233,7 +233,30 @@ RSpec.describe CbvFlowToJson, "#to_h" do
         expect_contract_payload(payload)
       end
 
-      [ "not a date", "", "2021-13-45", "20210101", "01/02/2021", "next Tuesday" ].each do |value|
+      {
+        "01/02/2021" => "2021-01-02",
+        "1/2/2021" => "2021-01-02",
+        "12/31/2021 08:30:00" => "2021-12-31",
+        "01/02/21" => "2021-01-02",
+        "01-02-2021" => "2021-01-02",
+        "20210102" => "2021-01-02",
+        "January 2, 2021" => "2021-01-02",
+        "2 Jan 2021" => "2021-01-02",
+        "2 Jan 21" => "2021-01-02",
+        "Jan-02-2021" => "2021-01-02",
+        "01.02.2021" => "2021-01-02",
+        " 2021-01-02 " => "2021-01-02"
+      }.each do |value, sent|
+        it "sends the date #{value.inspect} as #{sent}, as the PDF shows it" do
+          w2_employment.start_date = value
+          w2_employment.termination_date = value
+
+          expect(w2_record).to include("employment_start_date" => sent, "employment_end_date" => sent)
+          expect_contract_payload(payload)
+        end
+      end
+
+      [ "not a date", "", "2021-13-45", "13/02/2021", "02/30/2021", "February 30, 2021", "0021-01-02", "0000-01-01", "next Tuesday" ].each do |value|
         it "sends null for the date #{value.inspect}" do
           w2_employment.start_date = value
           w2_employment.termination_date = value

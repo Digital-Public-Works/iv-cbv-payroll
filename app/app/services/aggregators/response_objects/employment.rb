@@ -50,9 +50,7 @@ module Aggregators::ResponseObjects
     # mini helper method
     # # this returns Date.new(0) if the date is invalid since it is being used in a max by
     def self.safe_parse_date(s)
-      Date.parse(s)
-    rescue
-      Date.new(0)
+      Aggregators::FormatMethods::PayrollDate.parse(s) || Date.new(0)
     end
 
     def self.from_argyle(identity_response_body, paystubs_json = nil, account_json = nil)

@@ -28,6 +28,16 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
     it 'returns nil for nil input' do
       expect(described_class.format_date(nil)).to be_nil
     end
+
+    it 'reads a slashed date month-first, as US payroll dates are written' do
+      expect(described_class.format_date("01/02/2021")).to eq("2021-01-02")
+      expect(described_class.format_date("1/2/21")).to eq("2021-01-02")
+    end
+
+    it 'returns nil for a date it cannot read' do
+      expect(described_class.format_date("13/02/2021")).to be_nil
+      expect(described_class.format_date("not a date")).to be_nil
+    end
   end
 
   describe '.format_currency' do
