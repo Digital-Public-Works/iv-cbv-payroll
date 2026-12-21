@@ -807,6 +807,7 @@ en:
       close: Close
       help: Help
       log_out: Log out
+      menu: Menu
       preheader:
         default: A website in partnership with CBV Test Agency.
       primary: Primary navigation

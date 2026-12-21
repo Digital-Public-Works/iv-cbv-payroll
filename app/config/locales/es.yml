@@ -747,6 +747,7 @@ es:
       close: Cerrar
       help: Ayuda
       log_out: Cerrar sesión
+      menu: Menú
       preheader:
         default: Un sitio web en colaboración con la Agencia de pruebas CBV.
       primary: Menú principal
