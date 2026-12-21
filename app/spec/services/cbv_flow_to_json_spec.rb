@@ -294,49 +294,59 @@ RSpec.describe CbvFlowToJson do
       describe "employer_address" do
         let(:pinwheel_employment) { pinwheel_report.employments.first }
         let(:argyle_employment) { argyle_report.employments.first }
+        let(:address_parts) do
+          { "line1" => "123 Argyle St", "line2" => "Suite 4", "city" => "Austin", "state" => "TX", "postal_code" => "78701", "country" => "US" }
+        end
 
         def address_for(employer_name)
           record = payload[:employment_records].find { |r| r[:employer_information][:employer_name] == employer_name }
           record[:employer_information][:employer_address]
         end
 
-        it "uses the address the report shows, for each provider" do
-          pinwheel_employment.employer_address = "20429 Pinwheel Drive, New York City, NY 99999"
-          argyle_employment.employer_address = "123 Argyle St, Suite 4, Austin, TX 78701"
+        it "is the contract's Address object, for each provider" do
+          pinwheel_employment.employer_address_parts = address_parts.merge("line1" => "20429 Pinwheel Drive", "line2" => nil)
+          argyle_employment.employer_address_parts = address_parts
 
-          expect(address_for(pinwheel_employment.employer_name)).to eq("20429 Pinwheel Drive, New York City, NY 99999")
-          expect(address_for(argyle_employment.employer_name)).to eq("123 Argyle St, Suite 4, Austin, TX 78701")
+          expect(address_for(pinwheel_employment.employer_name)).to eq(
+            line1: "20429 Pinwheel Drive", line2: nil, city: "Austin", state: "TX", postal_code: "78701", country: "US"
+          )
+          expect(address_for(argyle_employment.employer_name)).to eq(
+            line1: "123 Argyle St", line2: "Suite 4", city: "Austin", state: "TX", postal_code: "78701", country: "US"
+          )
+        end
+
+        it "is never the one-line address shown on the report" do
+          argyle_employment.employer_address = "123 Argyle St, Suite 4, Austin, TX 78701"
+          argyle_employment.employer_address_parts = nil
+
+          expect(address_for(argyle_employment.employer_name)).to be_nil
+        end
+
+        it "sends blank parts as null and defaults the country to USA" do
+          argyle_employment.employer_address_parts = { "line1" => " 123 Argyle St ", "city" => "", "state" => nil }
+
+          expect(address_for(argyle_employment.employer_name)).to eq(
+            line1: "123 Argyle St", line2: nil, city: nil, state: nil, postal_code: nil, country: "USA"
+          )
         end
 
         it "is nil when the provider has no address" do
-          pinwheel_employment.employer_address = nil
+          pinwheel_employment.employer_address_parts = nil
 
           expect(address_for(pinwheel_employment.employer_name)).to be_nil
         end
 
-        it "is nil when the address is blank" do
-          pinwheel_employment.employer_address = "  ,  , "
-
-          expect(address_for(pinwheel_employment.employer_name)).to be_nil
-        end
-
-        it "drops empty parts left by missing city or state" do
-          argyle_employment.employer_address = "123 Argyle St, ,  "
-
-          expect(address_for(argyle_employment.employer_name)).to eq("123 Argyle St")
-        end
-
-        it "is nil, without failing the payload, when the address isn't a string" do
-          pinwheel_employment.employer_address = { "raw" => "not flattened" }
+        it "is nil when every part but the country is blank" do
+          pinwheel_employment.employer_address_parts = { "line1" => "  ", "city" => nil, "country" => "US" }
 
           expect(address_for(pinwheel_employment.employer_name)).to be_nil
         end
 
         it "is nil, and still builds the rest of the record, when reading the address raises" do
           allow(NewRelic::Agent).to receive(:notice_error)
-          bad_address = "123 Main St"
-          allow(bad_address).to receive(:split).and_raise(ArgumentError, "invalid byte sequence")
-          pinwheel_employment.employer_address = bad_address
+          bad_parts = address_parts.dup
+          allow(bad_parts).to receive(:[]).and_raise(ArgumentError, "invalid byte sequence")
+          pinwheel_employment.employer_address_parts = bad_parts
 
           record = payload[:employment_records].find { |r| r[:employer_information][:employer_name] == pinwheel_employment.employer_name }
 
@@ -347,6 +357,48 @@ RSpec.describe CbvFlowToJson do
 
         it "is nil when the record has no employment" do
           expect(subject.send(:employer_address_for, nil)).to be_nil
+        end
+      end
+
+      describe "w2 payment deductions" do
+        let(:aggregator_report) { argyle_report }
+        let(:deductions) { payload[:employment_records].first[:w2_payments].first[:deductions] }
+
+        it "leaves out a deduction with no amount, since amount is required" do
+          argyle_report.paystubs.first.deductions = [
+            OpenStruct.new(category: "Medical", tax: "pre_tax", amount: 5000),
+            OpenStruct.new(category: "Memo line", tax: "unknown", amount: nil)
+          ]
+
+          expect(deductions).to eq([ { name: "Medical", amount: 50.0, type: "PRETAX" } ])
+        end
+
+        it "keeps a zero-amount deduction" do
+          argyle_report.paystubs.first.deductions = [ OpenStruct.new(category: "Empty", tax: "post_tax", amount: 0) ]
+
+          expect(deductions).to eq([ { name: "Empty", amount: 0.0, type: "POSTTAX" } ])
+        end
+      end
+
+      describe "gig payments" do
+        def gig(**attrs)
+          Aggregators::ResponseObjects::Gig.new(start_date: "2025-03-01", end_date: "2025-03-02", compensation_amount: 1250, **attrs)
+        end
+
+        def gig_payments(gigs)
+          subject.send(:build_gig_payments, gigs)
+        end
+
+        it "dates a payment by the gig's end date" do
+          expect(gig_payments([ gig ])).to eq([ { pay_date: "2025-03-02", amount: 12.5 } ])
+        end
+
+        it "leaves out a gig with no end date (e.g. cancelled), as the monthly summaries do" do
+          expect(gig_payments([ gig(end_date: nil) ])).to eq([])
+        end
+
+        it "leaves out a gig with no pay, since amount is required" do
+          expect(gig_payments([ gig(compensation_amount: nil) ])).to eq([])
         end
       end
 
@@ -557,6 +609,15 @@ RSpec.describe CbvFlowToJson do
           dda_argyle_report.paystubs.first.payout_card_accounts = nil
 
           expect(w2_record[:w2_payments].first[:payout_card_accounts]).to eq([])
+        end
+
+        it "leaves out a masked number with fewer than 4 digits, since the contract needs 4" do
+          dda_argyle_report.paystubs.first.direct_deposit_accounts = [ "623", "1111" ]
+          dda_argyle_report.paystubs.first.payout_card_accounts = [ "44" ]
+
+          payment = w2_record[:w2_payments].first
+          expect(payment[:direct_deposit_accounts]).to eq([ "1111" ])
+          expect(payment[:payout_card_accounts]).to eq([])
         end
       end
 
