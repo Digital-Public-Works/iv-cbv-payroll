@@ -57,6 +57,15 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
       "1,234,567.89" => 123456789,
       "-1,234.56" => -123456,
       "1234567.89" => 123456789,
+      # Accounting format: parentheses mean a negative amount
+      "(12.50)" => -1250,
+      "(1,234.56)" => -123456,
+      "($1,234.56)" => -123456,
+      "$(12.50)" => -1250,
+      "(0.50)" => -50,
+      "(12)" => -1200,
+      "( 12.50 )" => -1250,
+      " (12.50) " => -1250,
       "-$12.50" => -1250,
       " 123.45 " => 12345,
       "999999.99" => 99999999
@@ -77,7 +86,7 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
       "empty or not a number" => [ "", " ", "abc", "12.34.56", "1-2", "12abc", "--12", "N/A" ],
       # A comma is only a thousands separator; anything else would be a guess
       "a misplaced comma" => [ "1.234,56", "12,5", "1,2,3", "1,23", "1234,567", ",123", "1,234,56", "12,3456.78", "1,,234" ],
-      "a format it doesn't read" => [ "(1,234.56)", "+500.00", "USD 500.00", "1e3", "\u00A0500.00", "$-12.50", "$" ]
+      "a format it doesn't read" => [ "(-12.50)", "((12.50))", "(12.50", "12.50)", "()", "($)", "(12,5)", "$($12.50)", "(abc)", "+500.00", "USD 500.00", "1e3", "\u00A0500.00", "$-12.50", "$" ]
     }.each do |reason, texts|
       context "with #{reason}" do
         texts.each do |text|
@@ -317,7 +326,8 @@ RSpec.describe Aggregators::FormatMethods::Argyle, type: :service do
       "$1234.50" => 15.43125,
       "1234.5" => 15.43125,
       "1234" => 15.425,
-      "-80.00" => -1.0
+      "-80.00" => -1.0,
+      "(80.00)" => -1.0
     }.each do |amount, rate|
       it "reads the amount #{amount.inspect} the same way the report does" do
         pay_item = { "rate" => nil, "hours" => "80", "amount" => amount }

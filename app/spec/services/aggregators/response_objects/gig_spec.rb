@@ -71,6 +71,7 @@ RSpec.describe Aggregators::ResponseObjects::Gig do
       "12.5" => 1250,
       "12" => 1200,
       "-3.20" => -320,
+      "(3.20)" => -320,
       12.5 => 1250,
       "" => nil,
       "N/A" => nil

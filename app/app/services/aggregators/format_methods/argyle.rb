@@ -30,6 +30,7 @@ module Aggregators::FormatMethods::Argyle
   end
 
   CURRENCY_AMOUNT = /\A(?<sign>-?)\$?(?<number>(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)\z/
+  ACCOUNTING_NEGATIVE = /\A(?<dollar>\$?)\((?<amount>[^()-]+)\)\z/
 
   # return whole cents, rounding half up, or nil if it is unparseable.
   def self.format_currency(amount)
@@ -42,7 +43,9 @@ module Aggregators::FormatMethods::Argyle
     return if amount.nil?
     return (amount.to_d * 100).round(half: :up).to_i if amount.is_a?(Numeric)
 
-    match = CURRENCY_AMOUNT.match(amount.to_s.strip)
+    text = amount.to_s.strip
+    text = text.sub(ACCOUNTING_NEGATIVE) { "-#{$~[:dollar]}#{$~[:amount].strip}" }
+    match = CURRENCY_AMOUNT.match(text)
     return unless match
 
     (BigDecimal("#{match[:sign]}#{match[:number].delete(",")}") * 100).round(half: :up).to_i

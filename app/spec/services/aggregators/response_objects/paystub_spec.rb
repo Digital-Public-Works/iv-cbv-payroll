@@ -157,6 +157,7 @@ RSpec.describe Aggregators::ResponseObjects::Paystub, type: :model do
           ],
           "deduction_list" => [
             { "name" => "Refund", "amount" => "-12.50" },
+            { "name" => "Accounting refund", "amount" => "(1,234.56)" },
             { "name" => "Memo", "amount" => "N/A" },
             { "name" => "Blank", "amount" => "" },
             { "name" => "Missing", "amount" => nil }
@@ -171,7 +172,7 @@ RSpec.describe Aggregators::ResponseObjects::Paystub, type: :model do
         expect(paystub.net_pay_amount).to eq(100000)
         expect(paystub.gross_pay_ytd).to eq(240078)
         expect(paystub.earnings.map(&:amount)).to eq([ 1251, -50 ])
-        expect(paystub.deductions.map(&:amount)).to eq([ -1250, nil, nil, nil ])
+        expect(paystub.deductions.map(&:amount)).to eq([ -1250, -123456, nil, nil, nil ])
       end
     end
 
