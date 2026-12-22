@@ -66,5 +66,21 @@ RSpec.describe Aggregators::ResponseObjects::Gig do
                        gig_status: gig_data["status"]
       )
     end
+
+    {
+      "12.5" => 1250,
+      "12" => 1200,
+      "-3.20" => -320,
+      "(3.20)" => -320,
+      12.5 => 1250,
+      "" => nil,
+      "N/A" => nil
+    }.each do |pay, cents|
+      it "reads the pay #{pay.inspect} as #{cents.inspect} cents" do
+        gig = described_class.from_argyle(gig_data.merge("income" => gig_data["income"].merge("pay" => pay)))
+
+        expect(gig.compensation_amount).to eq(cents)
+      end
+    end
   end
 end

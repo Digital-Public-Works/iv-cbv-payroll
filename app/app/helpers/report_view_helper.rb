@@ -36,8 +36,8 @@ module ReportViewHelper
 
   def format_date(timestamp_string, format = :long)
     begin
-      parsed_time = timestamp_string.is_a?(String) ? Time.parse(timestamp_string) : timestamp_string
-      I18n.l(parsed_time.to_date, format: format)
+      parsed_date = timestamp_string.is_a?(String) ? Aggregators::FormatMethods::PayrollDate.parse(timestamp_string) : timestamp_string.to_date
+      I18n.l(parsed_date, format: format)
     rescue
       timestamp_string
     end

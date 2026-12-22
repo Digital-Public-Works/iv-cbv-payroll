@@ -37,7 +37,7 @@ module Cbv::MonthlySummaryHelper
   # This is a local static method to parse these into date objects. May return nil on error.
   def parse_date_safely(date_string)
     return date_string if date_string.class == Date || date_string.class == DateTime
-    DateTime.parse(date_string).to_date rescue nil
+    Aggregators::FormatMethods::PayrollDate.parse(date_string)
   end
 
   # month_strings are used in the context of the monthly summaries in the format "2010-01".

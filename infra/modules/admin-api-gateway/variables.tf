@@ -59,6 +59,26 @@ variable "invoker_role_name" {
   default = "vmi-admin-demo-invoker"
 }
 
+variable "shared_invoker_role_arn" {
+  type        = string
+  description = "Set for another environment in demo's account (a11y): demo's invoker role, which then may call this API as well. Not with invoker_external_id."
+  default     = null
+}
+
+variable "shared_nlb" {
+  type = object({
+    name = string
+    port = number
+  })
+  description = "Set for another environment in the same VPC (a11y, in demo's): reach this ALB through that environment's NLB and VPC link (name: its service name, e.g. app-demo) on a listener port of its own, instead of creating an NLB."
+  default     = null
+
+  validation {
+    condition     = var.shared_nlb == null || try(var.shared_nlb.port != 443 && var.shared_nlb.port > 0 && var.shared_nlb.port < 65536, false)
+    error_message = "shared_nlb.port must be a valid port other than 443, which the shared NLB uses for its own environment."
+  }
+}
+
 variable "is_temporary" {
   type    = bool
   default = false

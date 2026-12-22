@@ -178,12 +178,23 @@ variable "admin_api" {
       the portal's VPC); set it to prod's endpoint id for demo.
     invoker_external_id_param: cross-account only (demo): SSM parameter holding the
       ExternalId the portal sends when it assumes the invoker role.
+    shared_invoker_role_arn: another environment in demo's account (a11y): demo's
+      invoker role, which the portal already assumes, may call this API too. Not
+      with invoker_external_id_param.
+    shared_nlb: another environment in the same VPC (a11y, in demo's): use that
+      environment's NLB and VPC link (name: its service name, e.g. app-demo) on a
+      listener port of its own, instead of creating an NLB.
   EOT
   type = object({
     settings_writable         = bool
     portal_task_role_arn      = string
     source_vpc_endpoint_id    = optional(string)
     invoker_external_id_param = optional(string)
+    shared_invoker_role_arn   = optional(string)
+    shared_nlb = optional(object({
+      name = string
+      port = number
+    }))
   })
   default = null
 }
