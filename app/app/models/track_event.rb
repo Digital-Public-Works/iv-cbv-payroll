@@ -96,6 +96,7 @@ module TrackEvent
   ApplicantSubmittedLandingPage = "ApplicantSubmittedLandingPage"
   ApplicantSucceededWithArgyleLogin = "ApplicantSucceededWithArgyleLogin"
   ApplicantSucceededWithPinwheelLogin = "ApplicantSucceededWithPinwheelLogin"
+  ApplicantSyncTimedOut = "ApplicantSyncTimedOut"
   ApplicantTimedOut = "ApplicantTimedOut"
   ApplicantUpdatedArgyleSearchTerm = "ApplicantUpdatedArgyleSearchTerm"
   ApplicantViewedAgreement = "ApplicantViewedAgreement"
