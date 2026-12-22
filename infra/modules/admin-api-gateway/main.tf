@@ -26,12 +26,26 @@ locals {
   vpc_endpoint_id     = local.create_vpc_endpoint ? aws_vpc_endpoint.execute_api[0].id : var.source_vpc_endpoint_id
   # Whether an ExternalId is set isn't secret; its value is.
   create_invoker_role = nonsensitive(var.invoker_external_id != null)
+  use_shared_invoker  = var.shared_invoker_role_arn != null
 
   # Cross-account (demo): the portal assumes the invoker role, which calls the
-  # API. Same account (prod): the portal's task role calls it directly.
-  caller_arns = local.create_invoker_role ? [aws_iam_role.invoker[0].arn] : [var.portal_task_role_arn]
+  # API. Another environment in demo's account (a11y): demo's invoker role calls
+  # it too. Same account (prod): the portal's task role calls it directly.
+  caller_arns = (
+    local.create_invoker_role ? [aws_iam_role.invoker[0].arn] :
+    local.use_shared_invoker ? [var.shared_invoker_role_arn] :
+    [var.portal_task_role_arn]
+  )
 
   stage_name = "admin"
+
+  # Another environment in the same VPC (a11y in demo's): reach this ALB through
+  # that environment's NLB and VPC link, on a listener port of its own, instead of
+  # running a second NLB.
+  use_shared_nlb = var.shared_nlb != null
+  vpc_link_id    = local.use_shared_nlb ? data.aws_api_gateway_vpc_link.shared[0].id : aws_api_gateway_vpc_link.admin_api[0].id
+  # The NLB picks the listener (so the ALB) by the integration URI's port.
+  uri_port = local.use_shared_nlb ? ":${var.shared_nlb.port}" : ""
 }
 
 #---------------------------------------------------------------------------
@@ -82,6 +96,8 @@ resource "aws_vpc_endpoint" "execute_api" {
 #---------------------------------------------------------------------------
 
 resource "aws_lb" "admin_api" {
+  count = local.use_shared_nlb ? 0 : 1
+
   # checkov:skip=CKV_AWS_150:False positive. enable_deletion_protection below is !var.is_temporary, which Checkov cannot evaluate; it is on in every persistent environment
   # checkov:skip=CKV_AWS_91:Requests are logged by the app's admin API action log; NLB flow logs add nothing here
   name                             = substr("${var.name}-admin-api", 0, 32)
@@ -117,7 +133,9 @@ resource "aws_lb_target_group_attachment" "alb" {
 }
 
 resource "aws_lb_listener" "admin_api" {
-  load_balancer_arn = aws_lb.admin_api.arn
+  count = local.use_shared_nlb ? 0 : 1
+
+  load_balancer_arn = aws_lb.admin_api[0].arn
   port              = 443
   protocol          = "TCP"
 
@@ -125,6 +143,57 @@ resource "aws_lb_listener" "admin_api" {
     type             = "forward"
     target_group_arn = aws_lb_target_group.alb.arn
   }
+}
+
+#---------------------------------------------------------------------------
+# Shared NLB (a11y): a listener on another environment's NLB, which belongs to
+# that environment's Terraform. Deleting or replacing that NLB removes this
+# listener; apply this environment again afterwards.
+#---------------------------------------------------------------------------
+
+data "aws_lb" "shared" {
+  count = local.use_shared_nlb ? 1 : 0
+  name  = substr("${var.shared_nlb.name}-admin-api", 0, 32)
+}
+
+data "aws_api_gateway_vpc_link" "shared" {
+  count = local.use_shared_nlb ? 1 : 0
+  name  = "${var.shared_nlb.name}-admin-api"
+}
+
+resource "aws_lb_listener" "shared" {
+  count = local.use_shared_nlb ? 1 : 0
+
+  load_balancer_arn = data.aws_lb.shared[0].arn
+  port              = var.shared_nlb.port
+  protocol          = "TCP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.alb.arn
+  }
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_lb.shared[0].vpc_id == var.vpc_id
+      error_message = "The shared NLB must be in this environment's VPC: its targets are this VPC's ALB."
+    }
+  }
+}
+
+moved {
+  from = aws_lb.admin_api
+  to   = aws_lb.admin_api[0]
+}
+
+moved {
+  from = aws_lb_listener.admin_api
+  to   = aws_lb_listener.admin_api[0]
+}
+
+moved {
+  from = aws_api_gateway_vpc_link.admin_api
+  to   = aws_api_gateway_vpc_link.admin_api[0]
 }
 
 # Lets the admin path through the ALB for traffic that arrived over the NLB
@@ -154,8 +223,10 @@ resource "aws_lb_listener_rule" "admin_api_private" {
 #---------------------------------------------------------------------------
 
 resource "aws_api_gateway_vpc_link" "admin_api" {
+  count = local.use_shared_nlb ? 0 : 1
+
   name        = "${var.name}-admin-api"
-  target_arns = [aws_lb.admin_api.arn]
+  target_arns = [aws_lb.admin_api[0].arn]
 }
 
 resource "aws_api_gateway_rest_api" "admin_api" {
@@ -212,10 +283,12 @@ resource "aws_api_gateway_integration" "proxy" {
   type                    = "HTTP_PROXY"
   integration_http_method = "ANY"
   connection_type         = "VPC_LINK"
-  connection_id           = aws_api_gateway_vpc_link.admin_api.id
+  connection_id           = local.vpc_link_id
   # With a VPC link the connection goes to the NLB; this host is only the Host
-  # header and the name the ALB's certificate is checked against.
-  uri                  = "https://${var.domain_name}/api/admin/v1/{proxy}"
+  # header and the name the ALB's certificate is checked against. The port picks
+  # the NLB listener: 443, or a shared NLB's port for this environment (Rails'
+  # host check accepts any port).
+  uri                  = "https://${var.domain_name}${local.uri_port}/api/admin/v1/{proxy}"
   timeout_milliseconds = 29000
 
   request_parameters = {
@@ -260,6 +333,13 @@ data "aws_iam_policy_document" "invoke" {
 resource "aws_api_gateway_rest_api_policy" "admin_api" {
   rest_api_id = aws_api_gateway_rest_api.admin_api.id
   policy      = data.aws_iam_policy_document.invoke.json
+
+  lifecycle {
+    precondition {
+      condition     = !(local.create_invoker_role && local.use_shared_invoker)
+      error_message = "Set invoker_external_id (create an invoker role) or shared_invoker_role_arn (use another environment's), not both."
+    }
+  }
 }
 
 resource "aws_api_gateway_deployment" "admin_api" {
@@ -321,6 +401,27 @@ resource "aws_iam_role_policy" "invoker" {
 
   name = "invoke-admin-api"
   role = aws_iam_role.invoker[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "execute-api:Invoke"
+      Resource = "${aws_api_gateway_rest_api.admin_api.execution_arn}/${local.stage_name}/*/api/admin/v1/*"
+    }]
+  })
+}
+
+#---------------------------------------------------------------------------
+# Shared invoker (a11y): another environment's invoker role in this account
+# (demo's) may also call this API. The role belongs to that environment's
+# Terraform; this only adds a policy to it, named for this API.
+#---------------------------------------------------------------------------
+
+resource "aws_iam_role_policy" "shared_invoker" {
+  count = local.use_shared_invoker ? 1 : 0
+
+  name = "invoke-${var.name}-admin-api"
+  role = regex("[^/]+$", var.shared_invoker_role_arn)
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
