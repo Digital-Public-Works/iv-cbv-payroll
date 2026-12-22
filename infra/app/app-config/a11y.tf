@@ -48,4 +48,15 @@ module "a11y_config" {
 
   # NewRelic configuration for metrics
   newrelic_account_id = "7001719"
+
+  admin_api = {
+    settings_writable       = true
+    portal_task_role_arn    = "arn:aws:iam::850027065051:role/vmi-admin-task"
+    source_vpc_endpoint_id  = "vpce-0c28f3dd9e266a9c0"
+    shared_invoker_role_arn = "arn:aws:iam::929368846564:role/vmi-admin-demo-invoker"
+    shared_nlb = {
+      name = "app-demo"
+      port = 8443
+    }
+  }
 }
