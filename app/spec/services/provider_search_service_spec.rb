@@ -86,6 +86,60 @@ RSpec.describe ProviderSearchService, type: :service do
       end
     end
 
+    # Stubbed order: Argyle's Walgreens, AllianceRx Walgreens Prime, Greens Group, Mr Greens,
+    # Evergreens, then Pinwheel's Acme Payroll, Lumon.
+    describe "exact matches first" do
+      let(:names) { service.search(query).map(&:name) }
+
+      context "when the query names a result that isn't first" do
+        let(:query) { "Mr Greens" }
+
+        it "moves it to the top and keeps the others in order" do
+          expect(names).to eq([ "Mr Greens", "Walgreens", "AllianceRx Walgreens Prime", "Greens Group", "Evergreens", "Acme Payroll", "Lumon" ])
+        end
+      end
+
+      context "when the query differs only in case and spacing" do
+        let(:query) { "  mrgreens " }
+
+        it "still counts as an exact match" do
+          expect(names.first).to eq("Mr Greens")
+        end
+      end
+
+      context "when the exact match comes from Pinwheel" do
+        let(:query) { "lumon" }
+
+        it "moves it above the Argyle results" do
+          expect(names).to eq([ "Lumon", "Walgreens", "AllianceRx Walgreens Prime", "Greens Group", "Mr Greens", "Evergreens", "Acme Payroll" ])
+        end
+      end
+
+      context "when the query is only part of a name" do
+        let(:query) { "Greens" }
+
+        it "leaves the providers' order alone" do
+          expect(names).to eq([ "Walgreens", "AllianceRx Walgreens Prime", "Greens Group", "Mr Greens", "Evergreens", "Acme Payroll", "Lumon" ])
+        end
+      end
+
+      context "when the query differs only in punctuation" do
+        let(:query) { "Mr. Greens!" }
+
+        it "still counts as an exact match" do
+          expect(names.first).to eq("Mr Greens")
+        end
+      end
+
+      context "when the query is only punctuation" do
+        let(:query) { "--" }
+
+        it "matches nothing" do
+          expect(names.first).to eq("Walgreens")
+        end
+      end
+    end
+
     it 'calculates search metrics when both providers are enabled' do
       service.search("test")
       metrics = service.search_metrics
@@ -304,6 +358,28 @@ RSpec.describe ProviderSearchService, type: :service do
         results = service.search("test")
         expect(results.all? { |r| r.provider_name == :pinwheel }).to be true
       end
+    end
+  end
+
+  describe "#exact_match?" do
+    let(:result) { instance_double(Aggregators::ResponseObjects::SearchResult, name: "Wal-Mart, LLC") }
+
+    it "ignores case, spaces and punctuation" do
+      expect(service.send(:exact_match?, result, "WALMART llc")).to be true
+    end
+
+    it "keeps letters outside a-z" do
+      cafe = instance_double(Aggregators::ResponseObjects::SearchResult, name: "Café Rio")
+      expect(service.send(:exact_match?, cafe, "cafe rio")).to be false
+      expect(service.send(:exact_match?, cafe, "café-rio")).to be true
+    end
+
+    it "does not match on a prefix" do
+      expect(service.send(:exact_match?, result, "walmart")).to be false
+    end
+
+    it "leaves normalize_name alone, so walmart and wal-mart stay separate when merging providers" do
+      expect(service.send(:normalize_name, "walmart")).not_to eq(service.send(:normalize_name, "wal-mart"))
     end
   end
 
