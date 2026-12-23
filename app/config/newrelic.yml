@@ -23,6 +23,14 @@ common: &default_settings
       - cbv_flow_id
       - user_id
       - session_id
+    exclude:
+      - request.uri
+      - request.headers.referer
+
+  # ignore health checks
+  rules:
+    ignore_url_regexes:
+      - '^/([a-z]{2}/)?health$'
 
   # default to 'don't send stuff to newrelic', allow explicit override
   monitor_mode: false
@@ -132,3 +140,8 @@ production:
       enabled: true
     local_decorating:
       enabled: true
+  # The agent forwards every Rails.event (request started/completed, job
+  # enqueued, ...) as a log line with no level, which gets past log_level
+  # above. Those lines repeat what transactions already record.
+  instrumentation:
+    rails_event_logger: disabled
