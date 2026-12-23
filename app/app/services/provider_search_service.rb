@@ -108,7 +108,13 @@ class ProviderSearchService
     results = merge_results(argyle_results, shown_pinwheel_results)
     # TODO: remove next line once we change the 'prefer argyle for gig' business rule
     set_only_provider_available_attribute(results, argyle_results, pinwheel_results)
-    results
+    exact_matches_first(results, query)
+  end
+
+  # names that match the query (see exact_match?) go first, everything else keeps the providers' order
+  def exact_matches_first(results, query)
+    exact, rest = results.partition { |result| exact_match?(result, query) }
+    exact + rest
   end
 
   def set_only_provider_available_attribute(results, argyle_results, pinwheel_results)
@@ -198,8 +204,14 @@ class ProviderSearchService
     ClientAgencyConfig.instance
   end
 
-  def any_exact_matches?(results, original_query)
-    results.any? { |result| normalize_name(result.name) == normalize_name(original_query) }
+  # ranking only: ignores case, spaces and punctuation, so "walmart" matches "Wal-Mart"
+  def exact_match?(result, query)
+    key = ranking_key(query)
+    key.present? && ranking_key(result.name) == key
+  end
+
+  def ranking_key(name)
+    name.to_s.downcase.gsub(/[^[:alnum:]]/, "")
   end
 
   def normalize_name(name)
