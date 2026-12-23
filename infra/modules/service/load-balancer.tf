@@ -33,6 +33,22 @@ resource "aws_lb" "alb" {
   }
 }
 
+# Only requests for the app's own host names reach the app; anything else
+# (scanners using the bare IP address, the EC2 or load balancer host name) gets
+# the listener's fixed 404 instead of tying up a Puma thread for Rails to
+# refuse it and counting towards autoscaling. These mirror config.hosts in
+# app/config/application.rb, which still has the final say (it only allows one
+# subdomain level, for example). Health checks go straight to the task, not
+# through these rules.
+locals {
+  app_domain = var.is_temporary ? aws_lb.alb.dns_name : var.domain_name
+  app_host_headers = [
+    local.app_domain,
+    "*.${local.app_domain}",
+    "*.ec2-rdns.amazonaws.com",
+  ]
+}
+
 # TODO PF-800: redirect HTTP->HTTPS at the ALB. HTTP->HTTPS enforced by Rails config.force_ssl
 # See `navapbc/template-infra`'s fix: https://github.com/navapbc/template-infra/commit/f9785a860360d849e6733a26f358f50dfd4d6a80
 #trivy:ignore:aws-0054
@@ -64,8 +80,8 @@ resource "aws_lb_listener_rule" "app_http_forward" {
     target_group_arn = aws_lb_target_group.app_tg.arn
   }
   condition {
-    path_pattern {
-      values = ["/*"]
+    host_header {
+      values = local.app_host_headers
     }
   }
 }
@@ -103,8 +119,8 @@ resource "aws_lb_listener_rule" "app_https_forward" {
     target_group_arn = aws_lb_target_group.app_tg.arn
   }
   condition {
-    path_pattern {
-      values = ["/*"]
+    host_header {
+      values = local.app_host_headers
     }
   }
 }

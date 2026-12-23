@@ -443,6 +443,32 @@ RSpec.describe Cbv::EntriesController do
         )
       end
 
+      # From the request to what New Relic receives: the controller supplies the partner
+      # and invitation, and the API client adds the environment to every event.
+      it 'sends New Relic the environment, the partner and the invitation id' do
+        allow(NewRelic::EventLogger).to receive(:track).and_call_original
+        stub_request(:post, %r{insights-collector\.newrelic\.com/v1/accounts/.+/events}).to_return(status: 200, body: "{}")
+
+        perform_enqueued_jobs(only: NewRelicEventTrackingJob) do
+          get :show, params: { token: invitation.auth_token }
+        end
+
+        sent = WebMock::RequestRegistry.instance.requested_signatures.hash.keys
+          .select { |request| request.uri.host == "insights-collector.newrelic.com" }
+          .map { |request| JSON.parse(Zlib.gunzip(request.body)).first }
+          .find { |event| event["eventType"] == "InvitationLimitReached" }
+
+        expect(sent).to include(
+          "invitation_id" => invitation.id,
+          "client_agency_id" => "sandbox",
+          "cbv_flow_count" => 100,
+          "env" => NewRelic::EventAttributes.env,
+          "appName" => NewRelic::EventAttributes.app_name
+        )
+        expect(sent["env"]).to be_present
+        expect(sent["appName"]).to be_present
+      end
+
       it 'logs warning message' do
         expect(Rails.logger).to receive(:warn).with("Invitation #{invitation.id} reached flow limit")
 

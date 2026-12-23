@@ -2,6 +2,11 @@ class CspReportsController < ApplicationController
   skip_forgery_protection
   skip_before_action :redirect_if_maintenance_mode
 
+  # prevent browser stuck in violation loop to send thousands of reports.
+  REPORTS_PER_MINUTE = 20
+  RATE_LIMIT_STORE = ActiveSupport::Cache::MemoryStore.new(size: 1.megabyte)
+  rate_limit to: REPORTS_PER_MINUTE, within: 1.minute, store: RATE_LIMIT_STORE, with: -> { head :too_many_requests }, prepend: true
+
   # browser-injected items are not actionable
   BROWSER_EXTENSION_SCHEMES = %w[
     chrome-extension

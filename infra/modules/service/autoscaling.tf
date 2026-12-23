@@ -25,9 +25,19 @@ locals {
   autoscaling_cpu_target         = 60
   autoscaling_puma_thread_target = 50
 
-  autoscaling_requests_per_target = 800
-  autoscaling_scale_out_cooldown  = 60
-  autoscaling_scale_in_cooldown   = 300
+  # Requests per minute per web task. A task stays healthy to about 1,200 a
+  # minute of application traffic (load testing). The primary trigger counts
+  # only requests that did application work (published by the app, see
+  # config/puma_cloudwatch_metrics.rb), so scanners and browser floods don't
+  # scale the service; it trips at half a task's capacity to leave room for
+  # the minutes a new task takes to start. The load balancer's own count
+  # includes that junk, so it's only a backstop for when the app's metrics
+  # stop, set where one task is saturated.
+  autoscaling_application_requests_per_task = 600
+  autoscaling_alb_requests_per_target       = 1500
+
+  autoscaling_scale_out_cooldown = 60
+  autoscaling_scale_in_cooldown  = 300
 }
 
 #---------------------------------------------------------------------------
@@ -109,7 +119,39 @@ resource "aws_appautoscaling_policy" "web_requests" {
   scalable_dimension = aws_appautoscaling_target.web.scalable_dimension
 
   target_tracking_scaling_policy_configuration {
-    target_value       = local.autoscaling_requests_per_target
+    target_value       = local.autoscaling_application_requests_per_task
+    scale_out_cooldown = local.autoscaling_scale_out_cooldown
+    scale_in_cooldown  = local.autoscaling_scale_in_cooldown
+
+    # Requests per minute that reached the application, averaged across
+    # tasks. Leaves out health checks, CSP reports, 404s, static files and
+    # requests for unknown hosts.
+    customized_metric_specification {
+      namespace   = local.puma_metrics_namespace
+      metric_name = "ApplicationRequests"
+      statistic   = "Average"
+      unit        = "Count"
+
+      dimensions {
+        name  = "ServiceName"
+        value = var.service_name
+      }
+    }
+  }
+}
+
+# Backstop: every request the load balancer sends a task, junk included.
+resource "aws_appautoscaling_policy" "web_alb_requests" {
+  count = local.web_autoscaling_enabled ? 1 : 0
+
+  name               = "${var.service_name}-alb-requests"
+  policy_type        = "TargetTrackingScaling"
+  service_namespace  = aws_appautoscaling_target.web.service_namespace
+  resource_id        = aws_appautoscaling_target.web.resource_id
+  scalable_dimension = aws_appautoscaling_target.web.scalable_dimension
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = local.autoscaling_alb_requests_per_target
     scale_out_cooldown = local.autoscaling_scale_out_cooldown
     scale_in_cooldown  = local.autoscaling_scale_in_cooldown
 
@@ -120,8 +162,9 @@ resource "aws_appautoscaling_policy" "web_requests" {
   }
 }
 
-# The web tasks publish the Puma metric themselves. PutMetricData has no
-# resource-level permissions, so it's limited to the namespace by condition.
+# The web tasks publish the Puma and request metrics themselves. PutMetricData
+# has no resource-level permissions, so it's limited to the namespace by
+# condition.
 data "aws_iam_policy_document" "puma_metrics" {
   statement {
     sid       = "PublishPumaMetrics"

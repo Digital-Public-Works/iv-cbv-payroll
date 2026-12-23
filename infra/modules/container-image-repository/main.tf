@@ -31,11 +31,11 @@ resource "aws_ecr_lifecycle_policy" "image_retention" {
     "rules": [
         {
             "rulePriority": 1,
-            "description": "Maintain a maximum of 200 images",
+            "description": "Maintain a maximum of 100 images",
             "selection": {
                 "tagStatus": "any",
                 "countType": "imageCountMoreThan",
-                "countNumber": 200
+                "countNumber": 100
             },
             "action": {
                 "type": "expire"
