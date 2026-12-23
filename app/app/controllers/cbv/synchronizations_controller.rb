@@ -1,7 +1,7 @@
 class Cbv::SynchronizationsController < Cbv::BaseController
   # How long the applicant waits on this page before we give up and send them to the failure page.
-  # PROVISIONAL: set from measured sync durations before release.
-  SYNC_TIMEOUT = 20.minutes
+  # Set based on actual prod data to give best result as of 12/23/2026
+  SYNC_TIMEOUT = 12.minutes
 
   before_action :set_payroll_account, only: %i[show update]
   before_action :redirect_if_sync_finished, only: %i[show]
