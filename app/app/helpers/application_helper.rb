@@ -293,6 +293,13 @@ module ApplicationHelper
   # The paystubs indicator doubles as the synchronization page's overall
   # progress indicator: there is no separate "gigs" indicator, yet a gig
   # account's sync isn't finished until its gigs have returned.
+  def sync_indicator_status(payroll_account, job)
+    return :in_progress if payroll_account.nil?
+    return paystubs_indicator_status(payroll_account) if job == "paystubs"
+
+    coalesce_to_completed(payroll_account.job_status(job))
+  end
+
   def paystubs_indicator_status(payroll_account)
     return :in_progress unless payroll_account.has_fully_synced?
 

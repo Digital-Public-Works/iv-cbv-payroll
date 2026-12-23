@@ -1,14 +1,14 @@
-<div class="grid-row" id="<%= dom_id payroll_account %>">
-  <div class="desktop:grid-col-2 tablet:grid-col-fill">
-    <%= render partial: "cbv/synchronizations/indicator", locals: { id: "identity", label: t(".identity"), status: coalesce_to_completed(payroll_account.job_status("identity")) } %>
-  </div>
-  <div class="desktop:grid-col-2 tablet:grid-col-fill">
-    <%= render partial: "cbv/synchronizations/indicator", locals: { id: "income", label: t(".income"), status: coalesce_to_completed(payroll_account.job_status("income")) } %>
-  </div>
-  <div class="desktop:grid-col-2 tablet:grid-col-fill">
-    <%= render partial: "cbv/synchronizations/indicator", locals: { id: "employment", label: t(".employment"), status: coalesce_to_completed(payroll_account.job_status("employment")) } %>
-  </div>
-  <div class="desktop:grid-col-2 tablet:grid-col-fill">
-    <%= render partial: "cbv/synchronizations/indicator", locals: { id: "paystubs", label: t(".paystubs"), status: paystubs_indicator_status(payroll_account) } %>
-  </div>
+<%# payroll_account is nil until Argyle's first webhook arrives; every indicator then shows as in progress.
+    The wrapper id stays the same either way, so the poll's morph keeps the spinners when the account appears. %>
+<div class="grid-row" id="synchronizations-indicators">
+  <% [
+    [ "identity", t(".identity") ],
+    [ "income", t(".income") ],
+    [ "employment", t(".employment") ],
+    [ "paystubs", t(".paystubs") ]
+  ].each do |job, label| %>
+    <div class="desktop:grid-col-2 tablet:grid-col-fill">
+      <%= render partial: "cbv/synchronizations/indicator", locals: { id: job, label: label, status: sync_indicator_status(payroll_account, job) } %>
+    </div>
+  <% end %>
 </div>

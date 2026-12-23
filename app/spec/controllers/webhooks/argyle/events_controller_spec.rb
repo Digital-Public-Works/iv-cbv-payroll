@@ -202,6 +202,25 @@ RSpec.describe Webhooks::Argyle::EventsController, type: :controller do
         expect(fetches).to eq(1)
       end
 
+      # The sync page marks an account failed when the applicant has waited too long.
+      it "leaves an account failed when the rest of its webhooks arrive after the sync page timed out" do
+        fetches = 0
+        allow_any_instance_of(Aggregators::AggregatorReports::ArgyleReport)
+          .to receive(:fetch).and_wrap_original { |m, *a| fetches += 1; m.call(*a) }
+
+        process_webhook("accounts.connected")
+        process_webhook("identities.added")
+        PayrollAccount.last.update!(synchronization_status: :failed)
+
+        process_webhook("users.fully_synced")
+        process_webhook("paystubs.fully_synced")
+        process_webhook("gigs.fully_synced")
+
+        expect(PayrollAccount.last.reload).to have_attributes(synchronization_status: "failed", report_status: "not_useful")
+        expect(fetches).to eq(0)
+        expect(fake_event_logger).not_to have_received(:track).with(TrackEvent::ApplicantFinishedArgyleSync, anything, anything)
+      end
+
       it "logs hours to Mixpanel once per sync: one event per W-2 paystub and one per report" do
         allow(MixpanelEventTrackingJob).to receive(:perform_later)
 
