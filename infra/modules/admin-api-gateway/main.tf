@@ -218,6 +218,31 @@ resource "aws_lb_listener_rule" "admin_api_private" {
   }
 }
 
+# The NLB health-checks the ALB with GET /health through this listener, using
+# its own private address as the host name. The app's forward rule
+# (modules/service/load-balancer.tf) only passes the app's host names, so
+# without this the checks would get the listener's 404 and the NLB would mark
+# the ALB unhealthy.
+resource "aws_lb_listener_rule" "nlb_health_check" {
+  listener_arn = var.https_listener_arn
+  priority     = 6
+
+  action {
+    type             = "forward"
+    target_group_arn = var.app_target_group_arn
+  }
+  condition {
+    path_pattern {
+      values = [aws_lb_target_group.alb.health_check[0].path]
+    }
+  }
+  condition {
+    source_ip {
+      values = [var.vpc_cidr]
+    }
+  }
+}
+
 #---------------------------------------------------------------------------
 # Private REST API
 #---------------------------------------------------------------------------

@@ -240,3 +240,97 @@ resource "aws_cloudwatch_event_target" "autoscaling_at_max" {
     EOF
   }
 }
+
+#---------------------------------------------------------------------------
+# What triggered a scale-out
+#
+# Each target-tracking policy has a high alarm, created and named by AWS
+# (TargetTracking-<resource id>-AlarmHigh-<id>), that asks for more tasks.
+# When one goes into ALARM this sends a `VMIAutoscalingTrigger` event naming
+# the policy and what it measures, with the alarm's reason, which lists the
+# datapoints and the target they crossed. The alarm names don't say which
+# policy they belong to, but their descriptions do ("...policyName/<name>:..."),
+# so each policy gets a rule matching on that. Scale-in is left out: it needs
+# every policy to agree, so no single alarm is the cause.
+#
+# Example NRQL:
+#   SELECT policy, measure, reason FROM VMIAutoscalingTrigger SINCE 1 week ago
+#---------------------------------------------------------------------------
+
+locals {
+  autoscaling_trigger_policies = merge(
+    local.autoscaling_notifications_enabled && local.web_autoscaling_enabled ? {
+      for key, measure in {
+        requests     = "application requests per task per minute"
+        alb-requests = "load balancer requests per task per minute"
+        puma-threads = "Puma busy threads and queued requests, % of threads"
+        cpu          = "web CPU %"
+        } : "web-${key}" => {
+        role        = "web"
+        ecs_service = aws_ecs_service.app.name
+        resource_id = aws_appautoscaling_target.web.resource_id
+        policy      = "${var.service_name}-${key}"
+        measure     = measure
+      }
+    } : {},
+    local.autoscaling_notifications_enabled && local.worker_autoscaling_enabled ? {
+      for key, measure in merge(
+        { worker-cpu = "worker CPU %" },
+        var.worker_backlog_queue_name != null ? { worker-backlog = "report queue messages per worker task" } : {},
+        length(var.worker_event_queue_names) > 0 ? { worker-event-backlog = "analytics queue messages per worker task" } : {},
+        ) : key => {
+        role        = "worker"
+        ecs_service = aws_ecs_service.worker[0].name
+        resource_id = aws_appautoscaling_target.worker[0].resource_id
+        policy      = "${var.service_name}-${key}"
+        measure     = measure
+      }
+    } : {},
+  )
+}
+
+resource "aws_cloudwatch_event_rule" "autoscaling_trigger" {
+  for_each = local.autoscaling_trigger_policies
+
+  name        = "${var.service_name}-autoscaling-trigger-${each.key}"
+  description = "Send a VMIAutoscalingTrigger event to New Relic when ${each.value.policy} asks for more ${each.value.ecs_service} tasks"
+
+  event_pattern = jsonencode({
+    source        = ["aws.cloudwatch"]
+    "detail-type" = ["CloudWatch Alarm State Change"]
+    detail = {
+      alarmName     = [{ prefix = "TargetTracking-${each.value.resource_id}-AlarmHigh-" }]
+      configuration = { description = [{ wildcard = "*policyName/${each.value.policy}:*" }] }
+      state         = { value = ["ALARM"] }
+    }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "autoscaling_trigger" {
+  for_each = local.autoscaling_trigger_policies
+
+  rule     = aws_cloudwatch_event_rule.autoscaling_trigger[each.key].name
+  arn      = var.newrelic_api_destination_arn
+  role_arn = aws_iam_role.autoscaling_notifications[0].arn
+
+  input_transformer {
+    input_paths = {
+      time   = "$.time"
+      alarm  = "$.detail.alarmName"
+      reason = "$.detail.state.reason"
+    }
+
+    input_template = <<-EOF
+      {
+        "eventType": "VMIAutoscalingTrigger",
+        "service": "${each.value.ecs_service}",
+        "role": "${each.value.role}",
+        "policy": "${each.value.policy}",
+        "measure": "${each.value.measure}",
+        "alarmName": "<alarm>",
+        "reason": "<reason>",
+        "awsTime": "<time>"
+      }
+    EOF
+  }
+}

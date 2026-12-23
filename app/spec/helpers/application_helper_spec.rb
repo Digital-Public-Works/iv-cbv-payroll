@@ -17,9 +17,19 @@ RSpec.describe ApplicationHelper do
 
       html = helper.new_relic_browser_timing_header
 
-      expect(html.scan("<script").size).to eq(2)
-      expect(html.scan('<script data-turbo-eval="false" type="text/javascript" nonce="abc123">').size).to eq(2)
+      expect(html.scan("<script").size).to eq(3)
+      expect(html.scan('<script data-turbo-eval="false" type="text/javascript" nonce="abc123">').size).to eq(3)
       expect(html).to be_html_safe
+    end
+
+    it "sets up URL masking before the agent's own scripts, so invitation tokens aren't reported" do
+      allow(NewRelic::Agent).to receive(:browser_timing_header).with(nonce).and_return(nr_snippet)
+
+      html = helper.new_relic_browser_timing_header
+
+      expect(html.index('Object.defineProperty(nreum, "init"')).to be < html.index("NREUM.info")
+      expect(html).to include('{ regex: /\/start\/[^\/?#]+/g, replacement: "/start/[token]" }')
+      expect(html).to include('{ regex: /([?&]token=)[^&#]+/g, replacement: "$1[token]" }')
     end
 
     it "renders nothing when the agent returns no snippet" do

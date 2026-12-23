@@ -1,0 +1,55 @@
+#!/bin/bash
+# Record a deployment marker in New Relic, so errors and slowdowns can be lined
+# up with releases.
+set -uo pipefail
+
+environment="$1"
+version="$2"
+
+case "$environment" in
+  prod) app="DiCIT VMI (Production)" ;;
+  demo) app="DiCIT VMI (Demo)" ;;
+  a11y) app="DiCIT VMI (a11y)" ;;
+  *)
+    echo "No New Relic application for environment '$environment'; skipping deployment marker."
+    exit 0
+    ;;
+esac
+
+if [ -z "${NEW_RELIC_USER_API_KEY:-}" ]; then
+  echo "NEW_RELIC_USER_API_KEY is not set; skipping deployment marker."
+  exit 0
+fi
+
+nerdgraph() {
+  curl --silent --show-error --fail --max-time 20 \
+    https://api.newrelic.com/graphql \
+    -H "Content-Type: application/json" \
+    -H "API-Key: $NEW_RELIC_USER_API_KEY" \
+    --data "$1"
+}
+
+warn() {
+  echo "::warning::Could not record the New Relic deployment marker: $1"
+  exit 0
+}
+
+search=$(jq -n --arg q "name = '$app' AND domain = 'APM' AND type = 'APPLICATION'" \
+  '{query: "query($q: String!) { actor { entitySearch(query: $q) { results { entities { guid } } } } }", variables: {q: $q}}')
+response=$(nerdgraph "$search") || warn "looking up '$app' failed"
+guid=$(echo "$response" | jq -r '.data.actor.entitySearch.results.entities[0].guid // empty')
+[ -n "$guid" ] || warn "no application named '$app'"
+
+mutation=$(jq -n \
+  --arg guid "$guid" \
+  --arg version "$version" \
+  --arg commit "${GITHUB_SHA:-$version}" \
+  --arg user "${GITHUB_ACTOR:-unknown}" \
+  --arg link "${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}" \
+  '{query: "mutation($d: ChangeTrackingDeploymentInput!) { changeTrackingCreateDeployment(deployment: $d) { deploymentId } }",
+    variables: {d: {entityGuid: $guid, version: $version, commit: $commit, user: $user, deepLink: $link, deploymentType: "BASIC"}}}')
+response=$(nerdgraph "$mutation") || warn "the request failed"
+deployment_id=$(echo "$response" | jq -r '.data.changeTrackingCreateDeployment.deploymentId // empty')
+[ -n "$deployment_id" ] || warn "$(echo "$response" | jq -c '.errors // .')"
+
+echo "Recorded New Relic deployment $deployment_id for $app ($version)."

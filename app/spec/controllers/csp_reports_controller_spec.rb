@@ -1,6 +1,8 @@
 require 'rails_helper'
 
 RSpec.describe CspReportsController, type: :controller do
+  before { CspReportsController::RATE_LIMIT_STORE.clear }
+
   describe 'POST #create' do
     let(:valid_csp_report) do
       {
@@ -191,6 +193,37 @@ RSpec.describe CspReportsController, type: :controller do
       post :create, body: valid_csp_report.to_json
 
       expect(response).to have_http_status(:no_content)
+    end
+
+    context 'when one client sends a flood of reports' do
+      it 'drops reports past the per-minute limit without recording them' do
+        CspReportsController::REPORTS_PER_MINUTE.times { post :create, body: valid_csp_report.to_json }
+        expect(response).to have_http_status(:no_content)
+
+        expect(NewRelic::EventLogger).not_to receive(:track)
+        post :create, body: valid_csp_report.to_json
+
+        expect(response).to have_http_status(:too_many_requests)
+      end
+
+      it 'still accepts reports from other clients' do
+        CspReportsController::REPORTS_PER_MINUTE.times { post :create, body: valid_csp_report.to_json }
+
+        request.remote_addr = "203.0.113.9"
+        post :create, body: valid_csp_report.to_json
+
+        expect(response).to have_http_status(:no_content)
+      end
+
+      it 'accepts reports again after a minute' do
+        CspReportsController::REPORTS_PER_MINUTE.times { post :create, body: valid_csp_report.to_json }
+
+        travel 61.seconds do
+          post :create, body: valid_csp_report.to_json
+        end
+
+        expect(response).to have_http_status(:no_content)
+      end
     end
   end
 end

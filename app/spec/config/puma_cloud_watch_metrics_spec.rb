@@ -31,15 +31,63 @@ RSpec.describe PumaCloudWatchMetrics do
     end
   end
 
+  describe ".counted_request?" do
+    it "counts application work, whatever the response" do
+      expect(described_class.counted_request?({ controller: "Cbv::SynchronizationsController", status: 200 })).to be(true)
+      expect(described_class.counted_request?({ controller: "Api::InvitationsController", status: 422 })).to be(true)
+      expect(described_class.counted_request?({ controller: "Cbv::EntriesController", status: nil })).to be(true)
+    end
+
+    it "leaves out health checks, CSP reports and not-found pages" do
+      expect(described_class.counted_request?({ controller: "HealthCheckController", status: 200 })).to be(false)
+      expect(described_class.counted_request?({ controller: "CspReportsController", status: 204 })).to be(false)
+      expect(described_class.counted_request?({ controller: "PagesController", status: 404 })).to be(false)
+    end
+  end
+
+  describe ".count_requests" do
+    let(:counter) { PumaCloudWatchMetrics::Counter.new }
+    let!(:subscriber) { described_class.count_requests(counter) }
+
+    after { ActiveSupport::Notifications.unsubscribe(subscriber) }
+
+    it "counts finished controller actions that do application work" do
+      ActiveSupport::Notifications.instrument("process_action.action_controller", controller: "Cbv::EntriesController", status: 200)
+      ActiveSupport::Notifications.instrument("process_action.action_controller", controller: "HealthCheckController", status: 200)
+      ActiveSupport::Notifications.instrument("process_action.action_controller", controller: "PagesController", status: 404)
+
+      expect(counter.take).to eq(1)
+    end
+  end
+
+  describe PumaCloudWatchMetrics::Counter do
+    it "hands back the count so far and starts again from zero" do
+      counter = described_class.new
+      3.times { counter.increment }
+
+      expect(counter.take).to eq(3)
+      expect(counter.take).to eq(0)
+    end
+
+    it "keeps every increment from concurrent threads" do
+      counter = described_class.new
+      Array.new(8) { Thread.new { 250.times { counter.increment } } }.each(&:join)
+
+      expect(counter.take).to eq(2000)
+    end
+  end
+
   describe "sampling and publishing" do
     let(:client) { Aws::CloudWatch::Client.new(stub_responses: true) }
     let(:logger) { instance_double(Logger, warn: nil) }
     let(:busy) { [ 0 ] }
+    let(:counter) { PumaCloudWatchMetrics::Counter.new }
     let(:publisher) do
       described_class.new(
         service_name: "app-test",
         client: client,
         stats: -> { { busy_threads: busy.first, max_threads: 5 } },
+        request_counter: counter,
         logger: logger
       )
     end
@@ -77,6 +125,31 @@ RSpec.describe PumaCloudWatchMetrics do
         maximum: 100.0
       )
       expect(publisher.samples).to be_empty
+    end
+
+    it "publishes the minute's application requests as a per-minute rate" do
+      requests_per_tick = [ 0, 4 ] + [ 1 ] * (described_class::SAMPLES_PER_PUBLISH - 2)
+      requests_per_tick.each do |count|
+        count.times { counter.increment }
+        publisher.tick
+      end
+
+      datum = put_requests.first[:params][:metric_data].find { |d| d[:metric_name] == "ApplicationRequests" }
+      expect(datum).to include(dimensions: [ { name: "ServiceName", value: "app-test" } ], unit: "Count")
+
+      stats = datum[:statistic_values]
+      # CloudWatch's Average (sum / sample count) is the requests in the minute.
+      expect(stats[:sum] / stats[:sample_count]).to eq(requests_per_tick.sum)
+      expect(stats).to include(minimum: 0.0, maximum: 48.0)
+      expect(publisher.request_samples).to be_empty
+    end
+
+    it "still publishes requests while Puma has no thread pool to report" do
+      quiet = described_class.new(service_name: "app-test", client: client, stats: -> { {} }, request_counter: counter, logger: logger)
+      described_class::SAMPLES_PER_PUBLISH.times { quiet.tick }
+
+      names = put_requests.first[:params][:metric_data].map { |d| d[:metric_name] }
+      expect(names).to eq([ "ApplicationRequests" ])
     end
 
     it "logs and drops the minute when publishing fails, without raising" do
