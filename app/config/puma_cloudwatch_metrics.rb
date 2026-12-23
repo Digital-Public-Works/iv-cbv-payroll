@@ -2,15 +2,7 @@
 
 require "logger"
 
-# Publishes two per-task web metrics to CloudWatch for autoscaling, once a
-# minute from samples taken every few seconds:
-#
-# - ThreadUtilization: busy Puma threads plus queued requests, as a percentage
-#   of max threads. Over 100 means requests are waiting for a thread.
-# - ApplicationRequests: requests per minute that did application work. Health
-#   checks, CSP reports and 404s are left out, and so is anything Rails answers
-#   before a controller (static files, blocked hosts, routing redirects), so a
-#   scanner or a misbehaving browser can't make it look like real traffic.
+# publish metrics every minute for puma thread utiliization. ignore health checks, csp reports, and 404s
 class PumaCloudWatchMetrics
   NAMESPACE = "VMI/Puma"
   METRIC_NAME = "ThreadUtilization"
