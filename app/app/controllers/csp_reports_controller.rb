@@ -2,6 +2,15 @@ class CspReportsController < ApplicationController
   skip_forgery_protection
   skip_before_action :redirect_if_maintenance_mode
 
+  # One browser stuck in a violation loop can send thousands of reports a
+  # minute, enough to tie up the web task and trigger autoscaling. A real page
+  # sends a handful, so anything past this per client is dropped, before any
+  # other callback runs. Kept in its own per-process store because the app's
+  # cache is off in tests.
+  REPORTS_PER_MINUTE = 20
+  RATE_LIMIT_STORE = ActiveSupport::Cache::MemoryStore.new(size: 1.megabyte)
+  rate_limit to: REPORTS_PER_MINUTE, within: 1.minute, store: RATE_LIMIT_STORE, with: -> { head :too_many_requests }, prepend: true
+
   # browser-injected items are not actionable
   BROWSER_EXTENSION_SCHEMES = %w[
     chrome-extension

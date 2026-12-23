@@ -9,6 +9,9 @@ locals {
     RAILS_SERVE_STATIC_FILES = "true"
     RAILS_MAX_THREADS        = 10
 
+    # less cpu time per request, costs a little extra memory. works for our needs
+    RUBY_YJIT_ENABLE = "1"
+
     # Set to true to inform the app that it is running in a container
     DOCKERIZED = "true"
     # LOG_LEVEL               = "info"
