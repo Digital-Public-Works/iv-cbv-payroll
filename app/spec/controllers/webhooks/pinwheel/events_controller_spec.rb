@@ -275,35 +275,37 @@ RSpec.describe Webhooks::Pinwheel::EventsController do
   # end
   let(:cbv_flow) { create(:cbv_flow, :invited, client_agency_id: "sandbox") }
   let(:account_id) { "00000000-0000-0000-0000-000000000000" }
+  let(:platform_id) { "00000000-0000-0000-0000-000000011111" }
 
-  context "for an 'paystubs.fully_synced' event" do
-    let(:event_name) { "paystubs.fully_synced" }
-    let(:payload) do
-      {
-        "account_id" => account_id,
-        "end_user_id" => cbv_flow.end_user_id,
-        "outcome" => "success"
-      }
-    end
-    let(:request_headers) do
-      {
-        "X-Pinwheel-Signature" => "v2=test-signature",
-        "X-Timestamp" => "test-timestamp"
-      }
-    end
+  before do
+    request.headers.merge!("X-Pinwheel-Signature" => "v2=test-signature", "X-Timestamp" => "test-timestamp")
+    allow_any_instance_of(Aggregators::Sdk::PinwheelService).to receive(:generate_signature_digest)
+      .and_return("v2=test-signature")
+    pinwheel_stub_request_platform_response
+    pinwheel_stub_request_identity_response
+    pinwheel_stub_request_income_metadata_response
+    pinwheel_stub_request_end_user_multiple_paystubs_response
+    pinwheel_stub_request_employment_info_response
+    pinwheel_stub_request_end_user_account_response
+    pinwheel_stub_request_shifts_response
+  end
 
+  def post_event(event, outcome: "success", job_id: nil, event_id: SecureRandom.uuid, params: {}, **payload_overrides)
+    payload = {
+      "id" => job_id,
+      "outcome" => outcome,
+      "account_id" => account_id,
+      "end_user_id" => cbv_flow.end_user_id,
+      "platform_id" => platform_id,
+      "params" => params
+    }.merge(payload_overrides.stringify_keys)
+
+    post :create, params: { "event" => event, "event_id" => event_id, "payload" => payload }, as: :json
+  end
+
+  context "for the 'paystubs.added' event that completes the sync" do
     before do
-      create(:payroll_account, :pinwheel_fully_synced, cbv_flow: cbv_flow, aggregator_account_id: account_id)
-      request.headers.merge!(request_headers)
-      allow_any_instance_of(Aggregators::Sdk::PinwheelService).to receive(:generate_signature_digest)
-        .and_return("v2=test-signature")
-      pinwheel_stub_request_platform_response
-      pinwheel_stub_request_identity_response
-      pinwheel_stub_request_income_metadata_response
-      pinwheel_stub_request_end_user_multiple_paystubs_response
-      pinwheel_stub_request_employment_info_response
-      pinwheel_stub_request_end_user_account_response
-      pinwheel_stub_request_shifts_response
+      create(:payroll_account, cbv_flow: cbv_flow, aggregator_account_id: account_id, supported_jobs: %w[paystubs])
     end
 
     it "initializes PinwheelReport with log_paystub_hours: true" do
@@ -311,7 +313,233 @@ RSpec.describe Webhooks::Pinwheel::EventsController do
         hash_including(log_paystub_hours: true)
       ).and_call_original
 
-      post :create, params: { "event" => event_name, "payload" => payload }
+      post_event("paystubs.added", params: { "count" => 9, "sync_status" => "complete" })
+    end
+  end
+
+  describe "recording events" do
+    let!(:payroll_account) do
+      create(:payroll_account, cbv_flow: cbv_flow, aggregator_account_id: account_id, supported_jobs: %w[paystubs identity])
+    end
+
+    it "stores what identifies the event and its sync details" do
+      post_event("paystubs.added", job_id: "job-1", event_id: "event-1", params: { "count" => 2, "sync_status" => "in_progress" })
+
+      expect(payroll_account.webhook_events.sole).to have_attributes(
+        event_name: "paystubs.added",
+        event_outcome: "success",
+        aggregator_event_id: "event-1",
+        sync_status: "in_progress",
+        item_count: 2
+      )
+    end
+
+    it "ignores an event delivered a second time" do
+      post_event("paystubs.added", job_id: "job-1", event_id: "event-1")
+
+      expect { post_event("paystubs.added", job_id: "job-1", event_id: "event-1") }
+        .not_to change(WebhookEvent, :count)
+      expect(response).to be_successful
+    end
+
+    it "ignores an event with no account" do
+      expect { post_event("paystubs.seven_days_synced", outcome: "error", account_id: nil) }
+        .not_to change { [ WebhookEvent.count, PayrollAccount.count ] }
+      expect(response).to be_successful
+    end
+
+    it "looks up the platform for a new account's first event when the event doesn't carry it" do
+      pinwheel_stub_request_end_user_account_response
+      new_account_id = SecureRandom.uuid
+
+      expect { post_event("identity.added", account_id: new_account_id, platform_id: nil) }
+        .to change(PayrollAccount, :count).by(1)
+
+      new_account = PayrollAccount.find_by(aggregator_account_id: new_account_id)
+      expect(new_account.supported_jobs).to include("paystubs")
+      expect(new_account.webhook_events.sole.event_name).to eq("identity.added")
+    end
+
+    it "fails the request when Pinwheel can't tell us the account's platform, so that it is sent again" do
+      stub_request(:get, %r{#{Aggregators::Sdk::PinwheelService::ACCOUNTS_ENDPOINT}/[0-9a-fA-F\-]{36}$})
+        .to_return(status: 503)
+
+      expect { post_event("identity.added", account_id: SecureRandom.uuid, platform_id: nil) }
+        .to raise_error(Faraday::ServerError)
+      expect(PayrollAccount.where(type: "pinwheel").count).to eq(1)
+    end
+
+    it "creates only one account when another request creates it first" do
+      new_account_id = SecureRandom.uuid
+      allow(controller).to receive(:get_supported_jobs).and_wrap_original do |original, *args|
+        create(:payroll_account, cbv_flow: cbv_flow, aggregator_account_id: new_account_id)
+        original.call(*args)
+      end
+
+      expect { post_event("account.added", account_id: new_account_id) }.to change(PayrollAccount, :count).by(1)
+      expect(PayrollAccount.find_by(aggregator_account_id: new_account_id).webhook_events.count).to eq(1)
+    end
+
+    it "creates the account from the platform's supported jobs on its first event" do
+      new_account_id = SecureRandom.uuid
+
+      expect { post_event("account.added", account_id: new_account_id) }.to change(PayrollAccount, :count).by(1)
+      expect(PayrollAccount.find_by(aggregator_account_id: new_account_id).supported_jobs).to include("paystubs")
+    end
+  end
+
+  describe "finishing the sync" do
+    let(:supported_jobs) { %w[paystubs] }
+    let!(:payroll_account) do
+      create(:payroll_account, cbv_flow: cbv_flow, aggregator_account_id: account_id, supported_jobs: supported_jobs)
+    end
+
+    before do
+      allow_any_instance_of(ClientAgencyConfig::ClientAgency).to receive(:pay_income_days).and_return({ w2: 90, gig: 90 })
+      allow(Aggregators::AggregatorReports::PinwheelReport).to receive(:new).and_call_original
+    end
+
+    it "waits through every stage and finishes only when Pinwheel says the sync is complete" do
+      post_event("paystubs.ninety_days_synced", job_id: "job-3", params: { "count" => 4 })
+      post_event("paystubs.added", job_id: "job-3", params: { "count" => 4, "sync_status" => "in_progress" })
+      post_event("paystubs.fully_synced", job_id: "job-4", params: { "count" => 9 })
+
+      expect(Aggregators::AggregatorReports::PinwheelReport).not_to have_received(:new)
+      expect(payroll_account.reload).to be_sync_in_progress
+
+      post_event("paystubs.added", job_id: "job-4", params: { "count" => 9, "sync_status" => "complete" })
+
+      expect(Aggregators::AggregatorReports::PinwheelReport).to have_received(:new).once
+      expect(payroll_account.reload).to be_sync_succeeded
+    end
+
+    it "builds the report only once, however many events follow" do
+      post_event("paystubs.ninety_days_synced", job_id: "job-3", params: { "count" => 4 })
+      post_event("paystubs.added", job_id: "job-3", params: { "count" => 4, "sync_status" => "in_progress" })
+      post_event("paystubs.fully_synced", job_id: "job-4", params: { "count" => 9 })
+      post_event("paystubs.added", job_id: "job-4", params: { "count" => 9, "sync_status" => "complete" })
+      post_event("paystubs.added", job_id: "job-5", params: { "count" => 9, "sync_status" => "complete" })
+
+      expect(Aggregators::AggregatorReports::PinwheelReport).to have_received(:new).once
+      expect(payroll_account.webhook_events.count).to eq(5)
+    end
+
+    it "finishes when the first job finds no paystubs" do
+      pinwheel_stub_request_end_user_no_paystubs_response
+
+      post_event("paystubs.seven_days_synced", job_id: "job-1", params: { "count" => 0 })
+
+      expect(Aggregators::AggregatorReports::PinwheelReport).to have_received(:new).once
+      expect(payroll_account.reload).to be_sync_succeeded
+      expect(payroll_account).to be_report_not_useful
+    end
+
+    it "fails the sync when a paystubs job is left pending, and ignores the later follow-up" do
+      post_event("paystubs.seven_days_synced", outcome: "pending", job_id: "job-1")
+
+      expect(payroll_account.reload).to be_sync_failed
+      expect(payroll_account).to be_report_not_useful
+
+      post_event("paystubs.seven_days_synced", job_id: "job-1", params: { "count" => 2 })
+      post_event("paystubs.added", job_id: "job-1", params: { "count" => 2, "sync_status" => "in_progress" })
+
+      expect(payroll_account.reload).to be_sync_failed
+      expect(Aggregators::AggregatorReports::PinwheelReport).to have_received(:new).once
+    end
+
+    it "fails the sync when a job fails before the lookback period is covered" do
+      post_event("paystubs.seven_days_synced", job_id: "job-1", params: { "count" => 1 })
+      post_event("paystubs.added", job_id: "job-1", params: { "count" => 1, "sync_status" => "in_progress" })
+      post_event("paystubs.thirty_days_synced", outcome: "error", job_id: "job-2")
+
+      expect(payroll_account.reload).to be_sync_failed
+    end
+
+    context "when fetching the report fails" do
+      let(:complete) { { "count" => 9, "sync_status" => "complete" } }
+
+      before do
+        allow_any_instance_of(Aggregators::AggregatorReports::PinwheelReport)
+          .to receive(:fetch).and_raise(Faraday::ServerError, "Pinwheel is down")
+      end
+
+      it "fails the request so that Pinwheel sends the event again" do
+        expect { post_event("paystubs.added", job_id: "job-4", params: complete) }
+          .to raise_error(Faraday::ServerError)
+
+        expect(payroll_account.reload).to be_sync_in_progress
+      end
+
+      it "finishes the sync when the event is sent again, without recording it twice" do
+        expect { post_event("paystubs.added", job_id: "job-4", event_id: "event-9", params: complete) }
+          .to raise_error(Faraday::ServerError)
+        allow_any_instance_of(Aggregators::AggregatorReports::PinwheelReport).to receive(:fetch).and_call_original
+
+        expect { post_event("paystubs.added", job_id: "job-4", event_id: "event-9", params: complete) }
+          .not_to change(WebhookEvent, :count)
+
+        expect(response).to be_successful
+        expect(payroll_account.reload).to be_sync_succeeded
+      end
+    end
+
+    it "does not fail the request when the account is gone from Pinwheel" do
+      allow_any_instance_of(Aggregators::AggregatorReports::PinwheelReport).to receive(:fetch)
+        .and_raise(Aggregators::AggregatorReports::AggregatorReport::NoValidAccountsError)
+
+      post_event("paystubs.added", job_id: "job-4", params: { "count" => 9, "sync_status" => "complete" })
+
+      expect(response).to be_successful
+    end
+
+    it "leaves the result alone when another request saved it while this one fetched the report" do
+      allow_any_instance_of(Aggregators::AggregatorReports::PinwheelReport).to receive(:fetch) do
+        PayrollAccount.find(payroll_account.id).update!(synchronization_status: :failed)
+      end
+      expect(controller).not_to receive(:track_finished_sync)
+
+      post_event("paystubs.added", job_id: "job-4", params: { "count" => 9, "sync_status" => "complete" })
+
+      expect(payroll_account.reload).to be_sync_failed
+    end
+
+    it "finishes the sync without waiting for a late 'account.added'" do
+      payroll_account.destroy!
+      pinwheel_stub_request_end_user_account_response
+
+      %w[identity.added income.added employment.added].each { |event| post_event(event, platform_id: nil) }
+      post_event("shifts.added", params: { "count" => 0, "sync_status" => "complete" }, platform_id: nil)
+      post_event("paystubs.added", params: { "count" => 9, "sync_status" => "complete" }, platform_id: nil)
+
+      new_account = PayrollAccount.find_by(aggregator_account_id: account_id)
+      expect(new_account).to be_sync_succeeded
+      expect(new_account.webhook_events.count).to eq(5)
+
+      expect { post_event("account.added") }.not_to change(PayrollAccount, :count)
+      expect(response).to be_successful
+    end
+
+    it "marks a new account's sync as in progress" do
+      new_account_id = SecureRandom.uuid
+
+      post_event("account.added", account_id: new_account_id)
+
+      expect(PayrollAccount.find_by(aggregator_account_id: new_account_id)).to be_sync_in_progress
+    end
+
+    context "when other jobs are still syncing" do
+      let(:supported_jobs) { %w[paystubs identity] }
+
+      it "does not finish until they have all reported" do
+        post_event("paystubs.added", job_id: "job-4", params: { "count" => 9, "sync_status" => "complete" })
+
+        expect(Aggregators::AggregatorReports::PinwheelReport).not_to have_received(:new)
+
+        post_event("identity.added")
+
+        expect(Aggregators::AggregatorReports::PinwheelReport).to have_received(:new).once
+        expect(payroll_account.reload).to be_sync_succeeded
+      end
     end
   end
 end
