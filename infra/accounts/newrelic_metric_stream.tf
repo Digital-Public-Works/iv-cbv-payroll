@@ -13,6 +13,7 @@
 # - AWS/ECS, VMI/Puma and VMI/Activity: service CPU and memory, and our own
 #   autoscaling metrics
 # - vmi-admin: the Admin Portal's own metrics
+# - AWS/RDS: database load, connections, memory and Aurora capacity
 #
 # Before charting or alerting on any other AWS metric in New Relic, add it
 # here. The rest of the CloudFormation stack is left to New Relic's template;
@@ -61,6 +62,17 @@ locals {
       "RequestCount",
       "TargetResponseTime",
       "UnHealthyHostCount",
+    ]
+    "AWS/RDS" = [
+      "ACUUtilization",
+      "CPUUtilization",
+      "CommitLatency",
+      "DBLoad",
+      "DatabaseConnections",
+      "Deadlocks",
+      "FreeableMemory",
+      "MaximumUsedTransactionIDs",
+      "ServerlessDatabaseCapacity",
     ]
   }
 }

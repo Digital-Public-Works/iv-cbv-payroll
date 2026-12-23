@@ -54,6 +54,12 @@ jobs:
         working-directory: .
         run: ./bin/check-admin-api-not-public ${{ inputs.app_name }} ${{ inputs.environment }}
 
+      - name: Record deployment in New Relic
+        working-directory: .
+        env:
+          NEW_RELIC_USER_API_KEY: ${{ secrets.NEW_RELIC_USER_API_KEY }}
+        run: ./bin/record-newrelic-deployment ${{ inputs.environment }} ${{ github.sha }}
+
       - name: Push git tag with timestamp
         if: success()
         run: |
