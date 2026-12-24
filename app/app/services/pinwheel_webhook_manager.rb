@@ -10,6 +10,9 @@ class PinwheelWebhookManager
   WEBHOOK_EVENTS = %w[
     account.added
     paystubs.added
+    paystubs.seven_days_synced
+    paystubs.thirty_days_synced
+    paystubs.ninety_days_synced
     paystubs.fully_synced
     employment.added
     income.added

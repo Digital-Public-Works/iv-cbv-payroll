@@ -28,7 +28,9 @@ FactoryBot.define do
           payroll_account.webhook_events << build(
             :webhook_event,
             event_name: event_name,
-            event_outcome: evaluator.with_errored_jobs.include?(job) ? "error" : "success"
+            event_outcome: evaluator.with_errored_jobs.include?(job) ? "error" : "success",
+            # paystubs and shifts are only finished once their sync is complete
+            sync_status: job.in?(%w[paystubs shifts]) ? "complete" : nil
           )
         end
 

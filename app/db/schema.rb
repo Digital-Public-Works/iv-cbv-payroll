@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_161920) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -237,6 +237,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_161920) do
     t.bigint "payroll_account_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "aggregator_event_id"
+    t.string "sync_status"
+    t.integer "item_count"
+    t.index ["aggregator_event_id"], name: "index_webhook_events_on_aggregator_event_id", unique: true, where: "(aggregator_event_id IS NOT NULL)"
     t.index ["payroll_account_id"], name: "index_webhook_events_on_payroll_account_id"
   end
 
